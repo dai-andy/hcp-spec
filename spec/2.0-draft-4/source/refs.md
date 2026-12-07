@@ -4,7 +4,7 @@ A normative reference is one an implementation needs in order to conform. Where 
 
 ## Normative References
 
-Δ CHANGED (v2-draft-4) --- Adds RFC 8414 and RFC 9449 (#40, #54), and the Public Suffix List (#44).
+Δ CHANGED (v2-draft-4) --- Adds RFC 8414 and RFC 9449 (#40, #54), and the Public Suffix List (#44). RFC 8417, RFC 8935 and DID 1.0 are also cited from G6 (#83).
 
 | Reference | Title | Cited in |
 |----------------|------------------------------------------------------------|----------------|
@@ -41,7 +41,7 @@ A normative reference is one an implementation needs in order to conform. Where 
 
 ## Informative References
 
-Δ CHANGED (v2-draft-4) --- Adds Portable Web Spaces and DIF's Delegated Authority Evaluations (#30, #31).
+Δ CHANGED (v2-draft-4) --- Adds Portable Web Spaces and DIF's Delegated Authority Evaluations (#30, #31), and Trust Tasks, TSP and DIDComm Messaging v2.1, cited from G6 (#83).
 
 | Reference | Title | Cited in |
 |----------------|------------------------------------------------------------|----------------|
