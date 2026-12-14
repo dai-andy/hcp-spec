@@ -10,15 +10,15 @@ Draft 4 will take in comments on Draft 3, the findings of the HCP Development an
 
 ## P1.1 Before v2 Is Final
 
-Δ CHANGED (v2-draft-4) --- Links the open questions #22, #23, #38 and #2 (#20, #49).
+Δ CHANGED (v2-draft-4) --- Links the open questions #22 and #38 (#20, #49). Hard deletion and replay (#23) and in-flight reads (#2) are settled in this draft.
 
 | Item | What remains open | Home |
 |--------------------------------|------------------------------------------------------------------|------------|
 | Permanent namespace | The placeholder hcp.example is replaced by a permanent namespace. The maintainers hope to secure hcp.me. | 1.7, Appendix A |
 
-This table is not a complete readiness checklist. Open technical questions include [E2E confidentiality and delivery (#22)](https://github.com/loyalagents/hcp-spec/issues/22) and [hard deletion and replay (#23)](https://github.com/loyalagents/hcp-spec/issues/23). Their remedies and implications for a final release remain subject to review.
+This table is not a complete readiness checklist. Open technical questions include [E2E confidentiality and delivery (#22)](https://github.com/loyalagents/hcp-spec/issues/22). Its remedies and implications for a final release remain subject to review. Draft 4 settles hard deletion and replay (#23) in 5.4.2 and 9.6.
 
-[Mutation authority (#38)](https://github.com/loyalagents/hcp-spec/issues/38) still owns target-purpose restrictions, the person's correction authority, and category coverage for revision and withdrawal; requiring a named write purpose does not settle those questions. [In-flight revocation (#2)](https://github.com/loyalagents/hcp-spec/issues/2) tracks the remaining handoff and ordering questions. Maintainers and implementers should revisit these issues before treating the affected draft behavior as final.
+[Mutation authority (#38)](https://github.com/loyalagents/hcp-spec/issues/38) still owns target-purpose restrictions, the person's correction authority, and category coverage for revision and withdrawal; requiring a named write purpose does not settle those questions. Draft 4 settles the handoff and ordering of an in-flight read (#2) in 6.2.2. Maintainers and implementers should revisit the open issues before treating the affected draft behavior as final.
 
 ## P1.2 Done in Draft 2
 
@@ -32,6 +32,8 @@ Draft 3 includes the planned sections and features summarized in P3. Inclusion i
 
 ## P1.4 Later
 
+Δ CHANGED (v2-draft-4) --- The audit integrity format also covers redaction on hard deletion (#39).
+
 | Item | What remains open | Home | Source |
 |--------------------------------|------------------------------------------------------------------|--------------|------------|
 | Automated conflict resolution | Resolving a conflict without the Context Subject's act: confidence-weighted resolution, or deprecation of stale inferences. It waits for pilots to report how often conflicts arise, how people resolve them, and how often they accept proposals (G1.2). A registered dimension vocabulary waits for the values pilots adopt. | 4.7, 15 | v1 §7.2; workshop |
@@ -44,7 +46,7 @@ Draft 3 includes the planned sections and features summarized in P3. Inclusion i
 | Assisted authorization | How a person with no device of their own approves a grant through someone else's, such as a health worker's tablet, and how strongly the person is identified when they do. | 6.1.6, G4 | Q33 |
 | Deeper delegation chains | Whether a sub-delegate may delegate further. Families and care arrangements may want it, but each level makes it harder for the person to see who holds authority over their context, and for a delegate to stay accountable. Draft 3 allows one level (17.10). | 17 | DL1 |
 | Permissive onward sharing | Whether onward sharing may go beyond what Draft 3 allows: Medium-sensitivity categories, or a directive set once rather than an election on each grant. Draft 3 allows Low-sensitivity context only, elected on the grant, with each share reported to the person's log (3.12, 5.2.8). Context passed on leaves the reach of revocation and use-until, and the receiving organization has no grant the person approved; in a sensitive category that would be dangerous. It waits on pilot evidence of how implementers use the Low tier. | 3.12, 6.4 | DA5, OS2 |
-| Audit integrity format | A common format for hash chains and signed checkpoints, so that a person or auditor can check a log with one tool (8.7). | 8.7 | C26 |
+| Audit integrity format | A common format for hash chains and signed checkpoints, so that a person or auditor can check a log with one tool, including how a redaction on hard deletion is shown without breaking the chain (8.7). | 8.7 | C26 |
 | Claim selection in grants | Letting a grant name the credential claims a client may receive, so that the person decides at approval rather than the provider at disclosure (14.9). | 6.1.5.1, 14.9 | V5 |
 | Correction notices | Telling the clients that received an entry when the person corrects or rejects it, so a corrected inference does not live on in their copies. The audit log already records who received what (8.2). | 4.2.1, 8.6 | W4 (VTI comparison) |
 | Recipient assurance | Whether a grant can require evidence about the receiving system before release, such as remote attestation of its execution environment, a declaration of its protection regime, or listing in a trust registry. | 6.1.5, 13 | W4 (Saturn paper, VTI comparison) |
