@@ -1289,7 +1289,7 @@ An HCP Client that shares context with another organization under 3.12 MUST repo
 The HCP Provider appends a `context.shared` event for every report ([8.1](#81-required-log-events)), naming the entries by their `id`. Where the share was not one the grant allowed — the detail carries no `onwardSharing`, an entry was not eligible ([7.4](#74-disclosures-to-context-clients)), or the recipient is outside `domains` or in `notTo` — the event records `permitted: false`, and the operation fails with not authorized ([5.5](#55-errors)). The event is recorded either way, because the share has already happened and the Context Subject is entitled to see it.
 
 - **When the share is judged.** `permitted` is judged against the grant's terms as they stood at the reported `sharedAt`. A share reported as made after the grant was revoked or expired was not permitted. The HCP Provider records both the `sharedAt` the client reported and the time it received the report ([8.2](#82-log-entry-structure)), and does not otherwise rely on the reported time.
-- **After the grant ends.** A client may still be holding a report when its grant is revoked or expires. For this operation alone, evidence issued under the grant that fails only because the grant has been revoked or has expired MUST be accepted as authenticating a report, until the latest `useUntil` among the copies disclosed under that grant ([8.2](#82-log-entry-structure)). It authenticates the report and nothing else: it restores no access, and any other request presenting it fails as 6.2.2 requires. After that time, it no longer authenticates a report.
+- **After the grant or token ends.** A client may still be holding a report when its grant is revoked or expires, or when its access token lapses and it cannot obtain another. For this operation alone, an access token that fails only because the grant has been revoked or has expired, or because the token has itself expired, MUST be accepted as authenticating a report, until the latest `useUntil` among the copies disclosed under that grant ([8.2](#82-log-entry-structure)). The token MUST still verify as one the HCP Provider issued to that client under that grant. It authenticates the report and nothing else: it restores no access, and any other request presenting it fails as 6.2.2 and 5.5 require. After that time, it no longer authenticates a report.
 - **Duplicates.** A report identical to one already recorded from the same client under the same grant — the same `recipient`, `refs`, `purpose` and `sharedAt` — is recorded once. No second event is appended, and the client receives the result the first report received.
 
 Result: none. The HTTP Binding responds 204, with no body ([9.4.16](#9416-onward-sharing)). The MCP Binding carries it as `hcp_reportSharing` ([10.3.6](#1036-hcp_reportsharing)).
@@ -1411,7 +1411,7 @@ Core defines the following errors. Each has a code, which bindings carry: the HT
 | Error | Code | Condition |
 |-----------------------|------------------------|------------------------------------------------------------------|
 | invalid request | `malformed-request` | The request fails schema validation or a Core rule on its content |
-| unauthenticated | `invalid-token` | Missing, malformed, or expired authorization evidence |
+| unauthenticated | `invalid-token` | Missing, malformed, or expired authorization evidence, except a token accepted for a sharing report ([5.2.8](#528-report-onward-sharing)) |
 | not authorized | `scope-denied` | The request falls outside the caller's grant — its categories, actions, or purposes — the entry does not exist, or no historical retry result is permitted ([9.6](#96-idempotency)). The response MUST NOT disclose which. |
 | conflict | `idempotency-conflict` | A retried request does not match the original, where 9.6 permits disclosing the mismatch |
 | version conflict | `version-conflict` | The request names a version that is not the entry's current version ([5.2.4](#524-revise), [5.4](#54-governance-operations)) |
@@ -2534,7 +2534,7 @@ Response (204), with no body:
 
 A share the grant did not allow responds 403 with the not-authorized problem type ([9.7](#97-errors)); it is recorded all the same.
 
-After the grant is revoked or expires, its token is still accepted at this endpoint, and at no other, until the latest `useUntil` among the copies disclosed under the grant ([5.2.8](#528-report-onward-sharing)). A report identical to one already recorded receives the original response and appends no event.
+After the grant is revoked or expires, or the access token itself expires, the token is still accepted at this endpoint, and at no other, until the latest `useUntil` among the copies disclosed under the grant ([5.2.8](#528-report-onward-sharing)). A report identical to one already recorded receives the original response and appends no event.
 
 ## 9.5 Pagination
 
