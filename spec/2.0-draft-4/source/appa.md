@@ -5,6 +5,8 @@ This appendix records the registries and published artifacts this specification 
 
 ## A.1 Registries
 
+Δ CHANGED (v2-draft-4) --- HTTP-only problem types, amended entry identifiers and the policy action (#49, #38).
+
 Each registry lists the values defined in this draft. The meaning of each value is defined in the section cited, and that definition governs. Until registries are published separately, this table is the registry.
 
 | Registry | Values | Defined in | Open to new values |
@@ -54,6 +56,8 @@ No vocabulary is registered for `classification.dimension` (4.2), `record.metada
 
 ## A.2 Published Artifacts
 
+Δ CHANGED (v2-draft-4) --- Draft 4 schema identifiers and completion-only results; policy operations, import envelopes and the distinct stored-event validation target (#49, #38).
+
 Identifiers use the placeholder namespace (1.7). Dates are given in each draft's memo, not here.
 
 | Artifact | Identifier | Needed for | Notes |
@@ -68,6 +72,8 @@ Identifiers use the placeholder namespace (1.7). Dates are given in each draft's
 **Core schemas.** Schemas for the applicable requests and results of query, get entry, create, revise, withdraw, reading one's own grant, reporting onward sharing, and issuer policy read/update (5.2), and of principal policy read/update, import, the disclosure summary, and the delegations list (5.4.3, 5.4.4, 8.6, 9.4.13), plus the entry (4.2, 11, 14), the export and import envelope (5.4.1, 5.4.3), the policy rule view (5.2.9), the disclosure (7.4), the grant (6.1.5), the delegation (17.2), the standing rule (6.3), the directive (6.4), the minimization report (7.5), and the Core error (5.5), with HTTP problem details (9.7). Schemas are written in JSON Schema 2020-12, under a base that names the draft. They are open unless explicitly closed: they admit members this specification does not define, which an HCP Provider preserves (A.3). Where a schema and the text of this specification differ, the text governs.
 
 The completion-only result (5.6, 9.6) is published as `operations/completion-result.json` and referenced by the create, revise, withdraw, issuer policy update and import result schemas. Unlike an ordinary extensible entry, it permits exactly its two fixed members. A result schema alone cannot prove that the operation committed, that the caller is authorized, or that the request permits this alternative: a dry-run import, hard deletion and principal policy update do not. Providers must enforce those operation and release rules separately.
+
+**Audit schemas.** Validate stored audit records, including the Context Subject's full log, against `audit-event.json#/$defs/storedEvent`. The root `audit-event.json` is a union that also accepts the authorized active- and former-delegate summary views in 17.7; those projections are not valid stored records. Schema validation does not establish entitlement to any view.
 
 **JSON-LD context.** The context is published for semantic interoperability. Conformance requires no JSON-LD processing (4.1.1), and a credential in `evidence` does not reference the HCP context (14.2), so no conformance requirement depends on the context resolving. A draft of the key terms, updated for this draft's entry structure:
 
@@ -135,7 +141,7 @@ The amendment adds Core schemas for issuer/principal policy read and update requ
 
 ## A.3 Extension Points
 
-Δ CHANGED (working revision, #38) --- Policy-specific exceptions to extension preservation.
+Δ CHANGED (v2-draft-4) --- Policy-specific exceptions to extension preservation (#38).
 
 The closed `usePolicy` subtree and retired HCP purpose fields are exceptions to extension preservation (4.2.6). Unknown policy members and retired write fields MUST be rejected, never preserved uninterpreted. MCP rejects retired write aliases even if descriptors omit them. Distinct entry-schema and protocol identifiers plus client checks prevent silent policy loss (9.3, 10.2).
 

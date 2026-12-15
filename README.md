@@ -88,8 +88,8 @@ This inventory describes the Draft 4 working schemas. Draft 3's frozen schema se
 | `grant.json` | 6.1.5 |
 | `delegation.json` | 17.2 |
 | `standing-rule.json` | 6.3 |
-| `directive.json` | 6.4 (Draft 4) |
-| `export.json` | 5.4.1, 9.4.8; authorized audit views under 17.7 (Draft 4) |
+| `directive.json` | 6.4 (introduced in Draft 3) |
+| `export.json` | 5.4.1, 9.4.8; introduced in Draft 3, with authorized audit views updated in Draft 4 (17.7) |
 | `import-document.json` | 5.4.3: incoming envelope for per-entry validation (Draft 4) |
 | `policy-rule-view.json` | 5.2.9, 5.4.4: limited view of one authorized rule (Draft 4) |
 | `minimization-report.json` | 7.5 |
@@ -98,6 +98,8 @@ This inventory describes the Draft 4 working schemas. Draft 3's frozen schema se
 | `operations/` | 5.2, 5.4.3, 5.4.4, 8.6, 9.4.13: request and result of query, get entry, create, revise and withdraw; reading one's own grant; reporting onward sharing; issuer and principal policy read/update; import; the disclosure summary; the delegations list |
 | `audit-event.json`, `discovery.json` | 8.2, 17.7: stored events and authorized active/former-delegate summaries; 19: discovery |
 | `common.json` | Shared definitions |
+
+For stored audit records, including the Context Subject's full log, validate against `audit-event.json#/$defs/storedEvent`. The root schema also accepts authorized delegate summary views; acceptance by that union does not establish that a value is a complete stored event.
 
 The schema checker validates the published schemas and selected examples enumerated in `tools/check_schemas.py`. Selected concrete examples are validated in full; selected templates with `{placeholders}` are compared member by member. Coverage is not exhaustive: some HTTP examples and behavioral requirements are outside these checks. Passing them does not establish implementation conformance.
 

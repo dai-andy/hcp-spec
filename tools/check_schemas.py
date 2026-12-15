@@ -425,6 +425,10 @@ if D4:
                          'provider': {'id': 'provider'}},
         'data': {'from': None, 'to': [care]}}
     validate('audit-event', historical_event, 'retained pre-amendment restriction event remains readable')
+    stored_validator = validator('audit-event', '#/$defs/storedEvent')
+    check(stored_validator.is_valid(historical_event), 'complete historical event validates as a stored record')
+    check(not stored_validator.is_valid({k: v for k, v in historical_event.items() if k != 'eventId'}),
+          'stored audit records require eventId even when other recorded fields are complete')
     delegate_summary = {k: historical_event[k] for k in ('eventType', 'timestamp')}
     delegate_summary['participants'] = {'initiator': historical_event['participants']['initiator']}
     validate('audit-event', delegate_summary, 'authorized delegate summary excludes stored entry details')
@@ -432,7 +436,8 @@ if D4:
     summary_with_operator['participants']['clientOperator'] = {'id': 'operator'}
     validate('audit-event', summary_with_operator, 'delegate summary permits the bounded client operator identity')
     for participant in ('initiator', 'clientOperator'):
-        for field, value in (('entryId', sample['id']), ('purposeDescription', 'withheld peer details')):
+        for field, value in (('entryId', sample['id']), ('retrievalId', sample['id']),
+                             ('purposeDescription', 'withheld peer details')):
             leaking_summary = copy.deepcopy(summary_with_operator)
             leaking_summary['participants'][participant][field] = value
             check(not validator('audit-event').is_valid(leaking_summary),
@@ -458,6 +463,28 @@ if D4:
     validate('audit-event', former_summary, 'former-delegate summary identifies the grant client independently of initiator')
     validate('audit-event', {k: v for k, v in former_summary.items() if k != 'client'},
              'retained older summary does not invent an unavailable grant binding')
+    for label, summary in [('active', delegate_summary), ('former', former_summary),
+                           ('legacy former', {k: v for k, v in former_summary.items() if k != 'client'})]:
+        check(not stored_validator.is_valid(summary), label + ' delegate summary is not a stored audit record')
+    # These fixed public vocabularies are privacy boundaries, not extensible
+    # stored-event objects. Adding a property requires a deliberate contract change.
+    audit_defs = schemas[sid('audit-event')]['$defs']
+    for name, expected, nested in [
+            ('delegateSummary', {'eventType', 'timestamp', 'participants', 'categories', 'purpose'},
+             [(('participants',), {'initiator', 'clientOperator'}),
+              (('participants', 'initiator'), {'role', 'id'}),
+              (('participants', 'clientOperator'), {'id'})]),
+            ('formerDelegateSummary', {'eventType', 'timestamp', 'client', 'categories', 'purpose'},
+             [(('client',), {'id', 'operator'}), (('client', 'operator'), {'id'})])]:
+        definition = audit_defs.get(name, {})
+        check(set(definition.get('properties', {})) == expected and definition.get('additionalProperties') is False,
+              name + ' has exactly its closed public field set')
+        for path, fields in nested:
+            child = definition
+            for member in path:
+                child = child.get('properties', {}).get(member, {})
+            check(set(child.get('properties', {})) == fields and child.get('additionalProperties') is False,
+                  name + '.' + '.'.join(path) + ' has exactly its closed identity field set')
     former_definition = schemas[sid('audit-event')].get('$defs', {}).get('formerDelegateSummary')
     check(former_definition is not None, 'audit schema includes the former-delegate summary alternative')
     if former_definition is not None:
@@ -523,6 +550,15 @@ if D4:
     mcp_source = open(os.path.join(SRC, 's10.md'), encoding='utf-8').read()
     reserved_text = mcp_source.split('flattened input names are reserved: ', 1)[1].split('. A reserved name', 1)[0]
     reserved_names = set(re.findall(r'`([^`]+)`', reserved_text))
+    # An independent contract inventory catches deletion from both prose and
+    # descriptors, which a consistency comparison alone would miss.
+    check(reserved_names == {
+        'schema', 'subject', 'entryId', 'ref', 'expectedVersion', 'content', 'evidence',
+        'assertion', 'classification', 'record', 'purpose', 'reason', 'narrowPurposes',
+        'issuerPurposes', 'usePolicy', 'permittedPurposes', 'categories', 'dimension',
+        'declarationType', 'confidence', 'validUntil', 'assertedBy', 'assertedAt',
+        'sourceContext', 'basis', 'relationships', 'hardDelete', 'deprecated'},
+        'MCP reserved input vocabulary retains the complete amended contract')
     for operation, sec in [('create', '10.3.3'), ('revise', '10.3.4'), ('withdraw', '10.3.5')]:
         v = Draft202012Validator(ex(sec)['inputSchema'], format_checker=FormatChecker())
         advertised = set(ex(sec)['inputSchema']['properties'])
