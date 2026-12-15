@@ -863,7 +863,7 @@ Requirements:
 
 - A Context Client reads only `active` entries. A query never returns an entry in another state, and a get entry by `ref` for one MUST fail with not authorized ([5.5](#55-errors)), exactly as for an entry that does not exist.
 - The Context Subject sees entries in every state, through a Management Client and in export ([5.4.1](#541-export)).
-- `expired` is set lazily, as a grant's expiry is ([8.1](#81-required-log-events)). The HCP Provider MUST NOT disclose an entry whose validity has passed, whether or not it has set the status yet. It MUST set `expired`, and append a `context.expired` event, no later than the first access to the entry after its validity passes, or within 24 hours of that time, whichever is first.
+- `expired` is set lazily, as a grant's expiry is ([8.1](#81-required-log-events)). Expiry takes effect when the validity passes, whatever the HCP Provider's state: the provider MUST NOT disclose an entry whose validity has passed, whether or not it has set the status yet. It MUST set `expired`, and append a `context.expired` event, within the deadlines of 8.1, which count only time during which the provider is running.
 - `expired` takes precedence over `active`, `deprecated`, `conflicted` and `suspended`; `revoked` over every state but `deleted`; `suspended` over `active`, `deprecated` and `conflicted`; `deleted` over all. A deleted entry is held in full until it is hard-deleted.
 - `revoked` and `suspended` are set without delay once the provider establishes the status ([14.7](#147-credential-status)), and each change is recorded as a `context.credentialStatus` event ([8.1](#81-required-log-events)).
 
@@ -1269,7 +1269,7 @@ An HCP Client MAY read the grant under which it acts ([6.1.5](#615-grant-represe
 
 ### 5.2.7 Relinquish Own Grant
 
-An HCP Client MAY relinquish the grant under which it acts. Relinquishing is a revocation of that grant: it takes effect as 6.2.2 requires and is recorded as a `grant.revoked` event naming the client as initiator ([3.9](#39-audit-participants)). No revocation notification is sent to the client that relinquished the grant.
+An HCP Client MAY relinquish the grant under which it acts. Relinquishing is a revocation of that grant: it takes effect as 6.2.2 requires and is recorded as a `grant.revoked` event naming the client as initiator ([3.9](#39-audit-participants)). Where the grant is no longer active, the outcomes in 6.2.1 apply, and a relinquishment is never charged to a load budget shared with unknown senders ([6.2.1](#621-revocation-by-the-authorizing-principal)). No revocation notification is sent to the client that relinquished the grant.
 
 A client can relinquish only the grant it presents. A request naming any other grant MUST fail with not authorized ([5.5](#55-errors)). Revoking any other grant remains a governance operation ([5.4](#54-governance-operations), [6.2.1](#621-revocation-by-the-authorizing-principal)).
 
@@ -1287,6 +1287,10 @@ An HCP Client that shares context with another organization under 3.12 MUST repo
 | `sharedAt` | Yes | When the client shared |
 
 The HCP Provider appends a `context.shared` event for every report ([8.1](#81-required-log-events)), naming the entries by their `id`. Where the share was not one the grant allowed — the detail carries no `onwardSharing`, an entry was not eligible ([7.4](#74-disclosures-to-context-clients)), or the recipient is outside `domains` or in `notTo` — the event records `permitted: false`, and the operation fails with not authorized ([5.5](#55-errors)). The event is recorded either way, because the share has already happened and the Context Subject is entitled to see it.
+
+- **When the share is judged.** `permitted` is judged against the grant's terms as they stood at the reported `sharedAt`. A share reported as made after the grant was revoked or expired was not permitted. The HCP Provider records both the `sharedAt` the client reported and the time it received the report ([8.2](#82-log-entry-structure)), and does not otherwise rely on the reported time.
+- **After the grant or token ends.** A client may still be holding a report when its grant is revoked or expires, or when its access token lapses and it cannot obtain another. For this operation alone, an access token that fails only because the grant has been revoked or has expired, or because the token has itself expired, MUST be accepted as authenticating a report, until the latest `useUntil` among the copies disclosed under that grant ([8.2](#82-log-entry-structure)). The token MUST still verify as one the HCP Provider issued to that client under that grant. It authenticates the report and nothing else: it restores no access, and any other request presenting it fails as 6.2.2 and 5.5 require. After that time, it no longer authenticates a report.
+- **Duplicates.** A report identical to one already recorded from the same client under the same grant — the same `recipient`, `refs`, `purpose` and `sharedAt` — is recorded once. No second event is appended, and the client receives the result the first report received.
 
 Result: none. The HTTP Binding responds 204, with no body ([9.4.16](#9416-onward-sharing)). The MCP Binding carries it as `hcp_reportSharing` ([10.3.6](#1036-hcp_reportsharing)).
 
@@ -1369,6 +1373,14 @@ Implementations MUST support hard deletion at the Context Subject's request, to 
 
 Hard deletion MAY be carried out by destroying every copy of the keys that decrypt the entry, in backups as well, provided the entry's unencrypted members are also removed. The outcome is the same: the entry is unrecoverable, and is never returned again ([5.4.1](#541-export)).
 
+Hard deletion reaches every copy of the entry's content that the HCP Provider holds, not only the entry itself:
+
+- **Stored results.** Every result the provider keeps to answer a retried or redelivered request, and that discloses the entry, is removed: that of a create or revision of it, a query, a get entry, an export. A retried or redelivered read is checked again before handoff ([6.2.2](#622-revocation-propagation)), and discloses nothing of the entry.
+- **Duplicate protection.** For each protected write that targeted the entry ([9.6](#96-idempotency)), the provider keeps, for the rest of that write's protected interval, a binding that holds no content: the operation, its target, its key, and the fact that it committed. An exact retry under that key fails with not authorized ([5.5](#55-errors)) and causes no second mutation, so a retry cannot create the entry again. Any other request under that key fails the same way.
+- **The audit log.** Optional audit data that copies the entry's content is removed, and the free-text reasons given for revising or withdrawing it are replaced by a fixed marker. The facts of each event remain, and the redaction is itself recorded ([8.2](#82-log-entry-structure), [8.7](#87-integrity)).
+
+Hard deletion cannot reach copies already disclosed to HCP Clients. Their use is bounded as 7.6 and 6.2.2 set out.
+
 ### 5.4.3 Import
 
 Import loads the entries of an HCP export ([5.4.1](#541-export)) into the Context Subject's instance, at their direction, through a Management Client. It is not federation: one person moves their own context ([P1](path-to-v2-final.md#p1-roadmap)).
@@ -1399,7 +1411,7 @@ Core defines the following errors. Each has a code, which bindings carry: the HT
 | Error | Code | Condition |
 |-----------------------|------------------------|------------------------------------------------------------------|
 | invalid request | `malformed-request` | The request fails schema validation or a Core rule on its content |
-| unauthenticated | `invalid-token` | Missing, malformed, or expired authorization evidence |
+| unauthenticated | `invalid-token` | Missing, malformed, or expired authorization evidence, except a token accepted for a sharing report ([5.2.8](#528-report-onward-sharing)) |
 | not authorized | `scope-denied` | The request falls outside the caller's grant — its categories, actions, or purposes — the entry does not exist, or no historical retry result is permitted ([9.6](#96-idempotency)). The response MUST NOT disclose which. |
 | conflict | `idempotency-conflict` | A retried request does not match the original, where 9.6 permits disclosing the mismatch |
 | version conflict | `version-conflict` | The request names a version that is not the entry's current version ([5.2.4](#524-revise), [5.4](#54-governance-operations)) |
@@ -1486,7 +1498,7 @@ Every grant is classified as either temporary or persistent. Temporary is the de
 - Carry an absolute expiry timestamp fixed at authorization time. The expiry MUST NOT exceed 24 hours from issuance.
 - The expiry MUST be recorded in the `grant.issued` audit event, and MUST be presented to the Authorizing Principal at authorization time as a concrete time or duration.
 - Refresh tokens MAY be issued within the grant's absolute expiry window. A refresh token MUST NOT be honored after the grant's absolute expiry, regardless of the refresh token's own stated lifetime.
-- Expire automatically; no action by the Authorizing Principal is required to terminate. The HCP Provider MUST append a `grant.expired` event per 8.1. This does not require a background process running at the moment of expiry: per 8.1, the event may be appended on the first access presenting the expired grant, or within 24 hours of the expiry timestamp, whichever comes first. An implementation whose store is dormant between interactions may therefore write the event when it next handles a request, and is not required to run a scheduled sweep.
+- Expire automatically; no action by the Authorizing Principal is required to terminate. Expiry takes effect at the expiry timestamp whatever the HCP Provider's state: a grant whose expiry has passed authorizes nothing, whether or not its status has been updated. The HCP Provider MUST set the status and append a `grant.expired` event within the deadlines of 8.1. This does not require a background process running at the moment of expiry. An HCP Provider that is not running between interactions records the expiry when it resumes, before it serves any request ([8.1](#81-required-log-events)), and is not required to run a scheduled sweep.
 
 **Persistent grants:**
 
@@ -1668,16 +1680,41 @@ The Authorizing Principal MUST be able to revoke any grant at any time, through 
 
 An HCP Client MAY also give up the grant under which it acts, as a context operation ([5.2.7](#527-relinquish-own-grant)). It cannot revoke any other grant.
 
-Revocation MUST NOT be rate limited. The Authorizing Principal's ability to revoke access is not subject to throttling under any circumstance.
+A revocation whose target is not an active grant has these outcomes:
+
+- Revoking a grant that is already revoked succeeds. No second `grant.revoked` event is appended and no second notice is sent, so a caller that lost the reply to its first request can repeat it safely.
+- Revoking a grant that has expired, including at the end of a delegation ([17.6](#176-ending-a-delegation)), succeeds and changes nothing. Its status stays `expired`; no `grant.revoked` event is appended and no notice is sent.
+- Revoking a grant that does not exist, or that the caller cannot reach, fails with not authorized ([5.5](#55-errors)). The response does not say which.
+
+Revocation MUST NOT be rate limited. The Authorizing Principal's ability to revoke access is not subject to throttling under any circumstance. A relinquishment ([5.2.7](#527-relinquish-own-grant)) is a revocation: an HCP Provider that bounds the load it accepts from senders it does not know MUST NOT charge a relinquishment to a budget shared with such senders. It MAY exempt the operation, or budget it for each grant, since a relinquishment presents evidence for the one grant it ends and can succeed only once. A request whose evidence does not verify is not a relinquishment, and gains nothing from this paragraph.
 
 ### 6.2.2 Revocation Propagation
 
 Upon revocation:
 
-- All authorization evidence issued under the grant, including access and refresh tokens, MUST be invalidated immediately: once revocation completes, no request presenting evidence issued under the grant succeeds, except completion-only acknowledgement on the original response path of an operation committed before revocation completed, subject to 5.6. Its required audit MUST be durable before that acknowledgement ([8.4](#84-durability)), not necessarily before revocation completed. This exception discloses no entry and does not authorize a retry. To meet this, the HCP Provider MUST determine the grant's current status on every request, by its own record of the grant or by token introspection (RFC 7662). It MUST NOT rely on a token's own validity alone, because a self-contained token stays valid after its grant is revoked.
+- All authorization evidence issued under the grant, including access and refresh tokens, MUST be invalidated immediately: once revocation completes, no request presenting evidence issued under the grant succeeds, with two exceptions. The first is completion-only acknowledgement on the original response path of an operation committed before revocation completed, subject to 5.6. Its required audit MUST be durable before that acknowledgement ([8.4](#84-durability)), not necessarily before revocation completed. This exception discloses no entry and does not authorize a retry. The second is a report of onward sharing, which such evidence authenticates for a limited time and which restores no access ([5.2.8](#528-report-onward-sharing)). To meet this, the HCP Provider MUST determine the grant's current status on every request, by its own record of the grant or by token introspection (RFC 7662). It MUST NOT rely on a token's own validity alone, because a self-contained token stays valid after its grant is revoked.
 - An in-flight request MUST NOT hand off further protected result data under revoked evidence. This does not recall bytes already handed off to transport; completion-only acknowledgement is the limited exception described in 5.6.
+- For a read, the point that counts is the HCP Provider's handoff of the result to transport, not its receipt by the client: immediately before handoff, at the same point at which it orders the read against revocation, the provider MUST check again the token, the grant, each entry's state and validity, and each copy's `useUntil`, and hand off nothing that fails. It does not wait for the client to receive the result. This applies equally to a read answered again from a record kept against duplicate execution, such as a redelivered request.
 - The revocation event MUST be appended to the audit log within 60 seconds.
 - If the HCP Client holds disclosed entries, the HCP Provider MUST notify it, per 6.2.3, where the client has registered a notification endpoint.
+
+**Example: two timelines for a read under grant A1**
+
+    Timeline 1 --- revocation before handoff
+      13:04:58  Query under A1 admitted; result prepared; context.read committed
+      13:04:59  Revocation of A1 completes
+      13:05:00  Check before handoff: A1 revoked. Nothing is handed off;
+                the query fails as unauthenticated (5.5).
+
+    Timeline 2 --- revocation after handoff
+      13:04:58  Query under A1 admitted; result prepared; context.read committed
+      13:04:59  Check before handoff passes; result handed off to transport
+      13:05:00  Revocation of A1 completes, without waiting for the client
+                to receive the result
+      13:05:03  The client receives the result. It is bound by the end of use
+                on revocation, below; any later request under A1 fails.
+
+In both, a second grant A2 held by the same client, and grants held by other clients, are unaffected. A request that fails under A1 is not answered under A2. The `context.read` committed in timeline 1 stays in the log: it records the attempt, not that a result reached the client ([8.4](#84-durability)).
 
 Revocation ends the use of every copy disclosed under the grant, whatever its use-until time ([7.6](#76-use-until)):
 
@@ -1746,7 +1783,8 @@ Requirements:
 - The HCP Provider MUST NOT issue a grant whose `access` reaches a category a standing rule denies to that grant's Client Operator. Before the approving act, the Authorizing Principal is told which requested categories a rule excludes ([6.1.6](#616-authorization-is-distinct-from-authentication)). The rule can be overridden only by removing it, which is a separate act.
 - An operator that a standing rule denies any category of a detail carrying `onwardSharing` is listed in that detail's `notTo`, on every grant, from the moment the rule is set ([6.1.5](#615-grant-representation)). A client cannot share with it under 3.12.
 - A standing rule reaches an entry through any of its categories. Where a rule denies a Client Operator any category of an entry, the entry is withheld from that operator's clients, whichever category a request names ([4.5](#45-category-vocabulary), [7.1](#71-category-and-purpose-bound)).
-- A standing rule applies to existing grants from the moment it is set, through the status check made on every request ([6.2.2](#622-revocation-propagation)). A request it covers fails with not authorized ([5.5](#55-errors)). Where it covers every category a grant reaches, the HCP Provider revokes the grant, and 6.2.2–6.2.4 apply.
+- A standing rule applies to existing grants from the moment it is set, through the status check made on every request ([6.2.2](#622-revocation-propagation)). A request it covers fails with not authorized ([5.5](#55-errors)). Standing rules apply together: where the rules in force together cover every category a grant reaches, though no one of them does, the HCP Provider revokes the grant, and 6.2.2–6.2.4 apply. A grant that the rules deny only in part stays active, and the denied categories are withheld.
+- Removing a standing rule that does not exist, or has already been removed, fails with not authorized ([5.5](#55-errors)), as for a rule the caller may not remove. The response does not say which.
 - A delegate cannot authorize a grant a standing rule denies ([17.4](#174-scope-and-grants-under-a-delegation)). Under the Delegated Authorization Profile, a delegate MAY also set standing rules, within the categories of the delegation's scope, through a Management Client acting for them. The Context Subject can remove any standing rule; a delegate can remove only the rules they set. Each rule records who set it, in `setBy`.
 - Standing rules are part of the Context Subject's export ([5.4.1](#541-export)). An import ([5.4.3](#543-import)) brings them with it, because they only restrict access.
 
@@ -1781,7 +1819,7 @@ A directive tells a client what it may do with context it has received, or on th
 
 Requirements:
 
-- The Context Subject sets and removes directives through a Management Client, as a governance operation ([5.4](#54-governance-operations)). The HCP Provider appends `directive.set` or `directive.removed` ([8.1](#81-required-log-events)). Under the Delegated Authorization Profile, a delegate MAY set directives within the categories of the delegation's scope, and removes them as for standing rules ([6.3](#63-standing-rules)).
+- The Context Subject sets and removes directives through a Management Client, as a governance operation ([5.4](#54-governance-operations)). The HCP Provider appends `directive.set` or `directive.removed` ([8.1](#81-required-log-events)). Under the Delegated Authorization Profile, a delegate MAY set directives within the categories of the delegation's scope, and removes them as for standing rules ([6.3](#63-standing-rules)). Removing a directive that does not exist, or has already been removed, fails with not authorized, as for a standing rule ([6.3](#63-standing-rules)).
 - **Directives only narrow.** A directive never widens access to context: it does not authorize a disclosure the grant does not, or onward disclosure beyond 3.12. `permit` applies only to actions this specification does not otherwise govern, such as signing. A `share` directive whose effect is `permit` relaxes nothing in 3.12: onward sharing to another organization is allowed only by the grant ([6.1.4](#614-grant-distinction-temporary-vs-persistent)), and a `share` directive whose effect is `deny` or `ask-first` applies to it. Where two directives that apply disagree, `deny` prevails over `ask-first`, and `ask-first` over `permit`.
 - **Delivery.** Every query and get-entry result to a Context Client carries `directives`: each directive whose `operators` match the client's Client Operator, and whose `categories` include a category of an entry disclosed or are absent ([5.2.1](#521-query), [5.2.2](#522-get-entry)). A client reading its own grant receives the directives that apply to it ([5.2.6](#526-read-own-grant)). Directives are delivered whether or not the client claims to follow them. A directive set after a disclosure reaches the client with its next result. Because every client a directive applies to receives its `text`, a Management Client SHOULD tell the Context Subject, when they write one, that those clients will see it, and SHOULD scope a directive about sensitive context to its categories.
 - **Clients that claim to follow directives.** An HCP Client that claims `https://hcp.example/spec/clients/directives/2.0` ([1.7](#17-conformance-identifiers), [18.1](#181-claims)) MUST follow every directive delivered to it, the most recent it has received, for as long as it holds context disclosed under the grant. A directive whose `action` it does not recognize it MUST NOT treat as a permission. Under the MCP Binding the claim binds the host, which holds the grant ([10.5](#105-who-holds-the-grant)): it MUST apply directives itself. Passing a directive to a model is not following it.
@@ -1951,7 +1989,13 @@ The audit log is append-only, inspectable by the Context Subject, and required f
 | `conflict.resolved` | A conflict is resolved: a conflicted entry leaves conflicted status through any transition in 4.7.3, an asserter's later inference deprecates its earlier one, or a conflict that changed no status ends ([4.7](#47-conflicts)) |
 | `revocation.notified` | Revocation notification sent to an HCP Client's notification endpoint ([6.2.3](#623-revocation-notification)) |
 
-A `grant.expired` event MUST be appended no later than the earlier of (a) the first access attempt presenting the expired grant, or (b) 24 hours after the grant's expiry timestamp. Implementations are not required to append the event at the instant of expiry.
+**Recording expiry.** A grant's `expired` status and its `grant.expired` event ([6.1.4](#614-grant-distinction-temporary-vs-persistent)), and an entry's `expired` status and its `context.expired` event ([4.2.4](#424-status)), MUST be committed no later than the first access attempt presenting the expired grant or reaching the expired entry, and within 24 hours of the expiry time. Implementations are not required to record them at the instant of expiry.
+
+- The 24 hours count only time during which the HCP Provider is running. A provider that is stopped cannot append events, and is not in breach for the time it was stopped.
+- When a provider resumes, it MUST commit every overdue transition and its event before it serves any request. If it cannot commit them, it serves no request until it can.
+- The event's `timestamp` is the time at which it is actually appended. Its `data` records the original expiry time ([8.2](#82-log-entry-structure)). No event is backdated.
+- Recording an expiry late neither renews nor shortens a grant, an entry's validity, or the `useUntil` of a copy already disclosed. Recording it again, after a restart or a repeated access, appends no second event.
+- Expiry itself takes effect at the expiry time whatever the provider's state. A stale `active` status never authorizes an expired grant or discloses an expired entry ([4.2.4](#424-status), [6.1.4](#614-grant-distinction-temporary-vs-persistent)).
 
 ## 8.2 Log Entry Structure
 
@@ -2005,15 +2049,16 @@ For `conflict.detected`, `conflict.proposed`, and `conflict.resolved`, `entryId`
 | `context.recategorized` | `from`, `to` (each a list of categories) |
 | `context.restricted` | `from`, `to` (each a list of purpose codes, or null) |
 | `context.withdrawn` | `reason` |
+| `context.hardDeleted` | `redacted`: the `eventId` of each event redacted by the hard deletion, where any was ([5.4.2](#542-hard-deletion)) |
 | `context.confirmed` | `disposition`, `version` |
 | `context.exported` | `options` ([5.4.1](#541-export)) |
 | `context.imported` | `outcomes`: each entry's `id` and outcome ([5.4.3](#543-import)) |
-| `context.shared` | `recipient` (`domain`, `name`), `entries` (each `id`), `purpose`, `sharedAt`, `permitted` ([5.2.8](#528-report-onward-sharing)) |
-| `context.expired` | `version` |
+| `context.shared` | `recipient` (`domain`, `name`), `entries` (each `id`), `purpose`, `sharedAt` as the client reported it, `permitted` ([5.2.8](#528-report-onward-sharing)). The event's `timestamp` is when the provider received the report. |
+| `context.expired` | `version`; `validUntil`, the validity that passed ([8.1](#81-required-log-events)) |
 | `context.credentialStatus` | `evidence` (the item's index), `role`, `status` (`revoked`, `suspended`, or `valid`), and `entryStatus`, the entry's status after the change |
 | `grant.issued` | `access`, `grantType`, `expiresAt`, `modality`, `acr` ([6.1.4](#614-grant-distinction-temporary-vs-persistent), [6.1.6](#616-authorization-is-distinct-from-authentication)); `delegation`, where a delegate authorized it ([17.4](#174-scope-and-grants-under-a-delegation)) |
 | `grant.revoked` | none |
-| `grant.expired` | `reason`: `expiresAt` or `delegation-ended` ([17.6](#176-ending-a-delegation)) |
+| `grant.expired` | `reason`: `expiresAt` or `delegation-ended` ([17.6](#176-ending-a-delegation)); `expiredAt`, the time at which the grant expired ([8.1](#81-required-log-events)) |
 | `delegation.established` | `delegationId`, `relationship`, `basis.method`, `basis.parent` (a sub-delegation), `scope` ([17.2](#172-delegations), [17.10](#1710-sub-delegation)) |
 | `delegation.ended` | `delegationId`, `reason` ([17.6](#176-ending-a-delegation)) |
 | `rule.set`, `rule.removed` | `ruleId`, `operators`, `requires`, `categories`, `setBy` ([6.3](#63-standing-rules)) |
@@ -2022,7 +2067,17 @@ For `conflict.detected`, `conflict.proposed`, and `conflict.resolved`, `entryId`
 | `conflict.proposed` | `act`, `entry`, `weighed`, `proposedBy` ([4.7.4](#474-proposals)) |
 | `revocation.notified` | `outcome` (`delivered` or `abandoned`), `attempts`, `lastUseUntil` ([6.2.4](#624-when-notification-fails)) |
 
-Implementations MAY add members to `data`. They are preserved and not interpreted ([A.3](#a3-extension-points)).
+Implementations MAY add members to `data`. They are preserved and not interpreted ([A.3](#a3-extension-points)), except as hard deletion requires below.
+
+**After hard deletion.** Hard deletion of an entry ([5.4.2](#542-hard-deletion)) removes from the Context Subject's log what would let the entry be reconstructed, and keeps the record of what happened:
+
+- Any `data` member, defined here or added by an implementation, that copies the entry's content, in whole, in part, or in derived form, is removed.
+- The free-text `reason` of each revision or withdrawal of the entry is replaced by the fixed value `redacted on hard deletion`.
+- The facts of each event remain: its type, identifiers, versions, timestamps, participants and purpose.
+- Where an event also concerns an entry that is retained, what it records of that entry is unchanged.
+- The `context.hardDeleted` event lists the events redacted, in `redacted`.
+
+The redaction is the one change 8.7 permits to an event already in the log.
 
 ## 8.3 Access to the Audit Log
 
@@ -2082,16 +2137,16 @@ The summary is computed from the audit log ([8.2](#82-log-entry-structure)) and 
 
 ## 8.7 Integrity
 
-Append-only means the log cannot be altered through any HCP operation. It does not, by itself, let anyone detect an alteration made outside them. An HCP Provider MUST declare the integrity of the Context Subject's log in its discovery document as `audit_integrity` ([19](#19-discovery-document)). One that holds entries in a High-sensitivity category ([4.5](#45-category-vocabulary)) SHOULD declare at least `hash-chained` ([21.6](#216-audit)):
+Append-only means the log cannot be altered through any HCP operation, with one exception: the redaction that hard deletion requires ([8.2](#82-log-entry-structure), [5.4.2](#542-hard-deletion)). It changes only the members 8.2 names, removes no event, and is itself recorded. Append-only does not, by itself, let anyone detect an alteration made outside HCP operations. An HCP Provider MUST declare the integrity of the Context Subject's log in its discovery document as `audit_integrity` ([19](#19-discovery-document)). One that holds entries in a High-sensitivity category ([4.5](#45-category-vocabulary)) SHOULD declare at least `hash-chained` ([21.6](#216-audit)):
 
 | Value | Meaning |
 |------------------------|------------------------------------------------------------------|
-| `append-only` | Events cannot be changed or removed through any HCP operation. The minimum for conformance. |
+| `append-only` | Events cannot be changed or removed through any HCP operation, other than the redaction hard deletion requires. The minimum for conformance. |
 | `hash-chained` | Each event carries a hash of the one before it, so a change to any event is detectable |
 | `signed-checkpoints` | As `hash-chained`, with the chain's head signed by the provider at intervals |
 | `anchored` | As `signed-checkpoints`, with checkpoints recorded outside the provider's control, for example in the controller-side log of another party ([8.5](#85-controller-side-logging)) |
 
-How hashes are computed and checkpoints published is not specified in this draft. The declaration makes the level explicit and testable; pilots that need more than `append-only` will inform a common format ([P1](path-to-v2-final.md#p1-roadmap)).
+How hashes are computed and checkpoints published, and how a redaction is made detectable without breaking a chain, are not specified in this draft. The declaration makes the level explicit and testable; pilots that need more than `append-only` will inform a common format ([P1](path-to-v2-final.md#p1-roadmap)).
 # Part II — Bindings
 
 # 9. HTTP Binding
@@ -2330,7 +2385,7 @@ Response (200):
 
 Responses MAY be paginated per 9.5.
 
-`DELETE /v2/grants/{grantId}` revokes a grant ([6.2](#62-revocation)). Called by a Management Client, it revokes any grant for the instance. Called with a Context Client's bearer token, it relinquishes the grant under which that token was issued ([5.2.7](#527-relinquish-own-grant)); naming any other grant fails with not authorized. Response (204), with no body, in either case.
+`DELETE /v2/grants/{grantId}` revokes a grant ([6.2](#62-revocation)). Called by a Management Client, it revokes any grant for the instance. Called with a Context Client's bearer token, it relinquishes the grant under which that token was issued ([5.2.7](#527-relinquish-own-grant)); naming any other grant fails with not authorized. Response (204), with no body, in either case. Revoking a grant that is already revoked or has expired also responds 204 and changes nothing; a grant that does not exist, or that the caller cannot reach, responds 403 with the not-authorized problem type ([6.2.1](#621-revocation-by-the-authorizing-principal)).
 
 ### 9.4.7 Audit Log
 
@@ -2431,7 +2486,7 @@ Response (200): one outcome per entry, or, only for a successfully committed non
 An implementation conforming to the Delegated Authorization Profile ([17](#17-delegated-authorization-profile)) exposes:
 
 - `GET /v2/delegations`. Response (200): a `delegations` array of delegation objects ([17.2](#172-delegations)), with ended ones where `status=ended` is asked. A Management Client acting for the Context Subject receives every delegation for them; one acting for a delegate receives only the delegations naming that delegate.
-- `DELETE /v2/delegations/{delegationId}`, by a Management Client acting for the delegate it names: relinquishes the delegation ([17.6](#176-ending-a-delegation)). Where the delegation's basis is `appointed`, a Management Client acting for the Context Subject may also call it, which ends the delegation with reason `ended-by-subject`. Response (204). Any other caller receives not authorized.
+- `DELETE /v2/delegations/{delegationId}`, by a Management Client acting for the delegate it names: relinquishes the delegation ([17.6](#176-ending-a-delegation)). Where the delegation's basis is `appointed`, a Management Client acting for the Context Subject may also call it, which ends the delegation with reason `ended-by-subject`. Response (204). Ending a delegation that has already ended also responds 204, and appends no second `delegation.ended` event. Any other caller receives not authorized.
 
 A delegation is established by the Authorization Service, not through this binding ([17.2](#172-delegations)).
 
@@ -2479,6 +2534,8 @@ Response (204), with no body:
 
 A share the grant did not allow responds 403 with the not-authorized problem type ([9.7](#97-errors)); it is recorded all the same.
 
+After the grant is revoked or expires, or the access token itself expires, the token is still accepted at this endpoint, and at no other, until the latest `useUntil` among the copies disclosed under the grant ([5.2.8](#528-report-onward-sharing)). A report identical to one already recorded receives the original response and appends no event.
+
 ## 9.5 Pagination
 
 `GET /v2/audit` MUST support cursor-based pagination:
@@ -2518,7 +2575,7 @@ A mismatch in operation, target or body cannot use the expiry exception. If its 
 
 Invalidation MUST survive restart and take effect no later than acknowledgement of the permission change. Invalidated candidates MUST NOT revive or qualify for the copy-expiry exception. Ordinary original-result release and revealing retry replies MUST be ordered against effective authority changes at the release decision; no stale prepared reply may escape after its invalidation. At that decision, a revealing retry reply MUST also satisfy all applicable eligibility conditions, including deadlines, subject only to the exact copy-expiry exception above. This requires neither a specific serialization callback nor waiting for delivery or remote receipt. Original-channel completion retains its limited entitlement ([5.6](#56-completion-and-response-disclosure)).
 
-**Retained information.** Providers MAY discard replay-only Context Client content at its original `useUntil`, but MUST preserve duplicate protection and enough permitted historical context to establish the remaining retry conditions throughout the protected interval, including after restart. Eligible results MUST remain recoverable except for the invalidation permitted above; arbitrary early eviction is not an authorization change. This does not erase authoritative entry/history records or recipients' copies. Hard deletion ([5.4.2](#542-hard-deletion)) remains a separate obligation: these rules permit no retention of erased content and no resurrection through a protected old key. They do not settle what operation metadata may survive erasure or establish combined erasure/retry safety.
+**Retained information.** Providers MAY discard replay-only Context Client content at its original `useUntil`, but MUST preserve duplicate protection and enough permitted historical context to establish the remaining retry conditions throughout the protected interval, including after restart. Eligible results MUST remain recoverable except for the invalidation permitted above; arbitrary early eviction is not an authorization change. This does not erase authoritative entry/history records or recipients' copies. Hard deletion ([5.4.2](#542-hard-deletion)) removes every retained result that discloses the erased entry; these rules permit no retention of erased content and no resurrection through a protected old key. For the rest of the protected interval, the provider keeps for each protected write that targeted the entry only a binding that holds no content: the operation, target, key and commit. The key stays consumed. An exact retry fails with not authorized and causes no second mutation; a request under the key that differs fails the same way, with no conflict detail.
 
 **Temporary uncertainty.** After the applicable authority checks, if execution is outstanding or its outcome is temporarily indeterminate during recovery, the provider MAY wait for a bounded period. If still unresolved when replying, it MUST return the HTTP-only `idempotency-unresolved` problem with status 503 and `Retry-After`, even if the presented operation, target or body differs. A mismatch is revealed only after the historical outcome and its eligibility are established. It MUST NOT execute the operation again while uncertain. Known ineligibility requires denial, not this temporary response. An unrecoverable committed-key state is a failed recovery guarantee, not permission to start fresh.
 
@@ -2553,6 +2610,7 @@ Completion confirms success and the caller can stop; it does not explain why con
 | Changed body/operation/target; historical content copy expired | Opaque denial, not 409 or completion |
 | Invalid evidence, replacement grant, invalidated result or other ineligibility | Authentication/authorization denial; no result-existence detail or new effect |
 | Narrowing then restoration, or restart after precise or permitted conservative invalidation | Candidate stays invalid; committed key remains consumed |
+| The target entry hard-deleted before the retry, exact or differing request | Not authorized; no second mutation, no content; the key remains consumed ([5.4.2](#542-hard-deletion)) |
 
 A revision needs a key as much as a create: without one, a repeat may fail its consumed expected-version check without identifying the original success. An unsupported or unkeyed repeated withdrawal can append another event even though the entry stays deleted. These cases do not justify new keys for uncertain operations.
 
@@ -2610,20 +2668,25 @@ Its payload, decoded:
       "events": {
         "https://hcp.example/spec/events/grant-revoked": {
           "grantId": "urn:uuid:1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-          "revokedAt": "2026-10-27T13:05:00Z"
+          "revokedAt": "2026-10-27T13:05:00Z",
+          "reason": "revoked"
         }
       }
     }
 
-- `iss` is the HCP Provider, `aud` the HCP Client being notified, and `iat` the time the token was issued.
-- `jti` identifies the notification. It is identical on every delivery attempt, and receiving clients use it to deduplicate.
+- `iss` is the HCP Provider, `aud` the HCP Client being notified, and `iat` the time this token was signed. `revokedAt` is when the revocation took effect. Freshness is judged on `iat` alone, so a notification delivered late is not stale when it arrives.
+- `jti` identifies the notification. It is identical on every delivery attempt, and receiving clients use it to deduplicate: a notification whose `jti` they have already processed is acknowledged with 202 and not processed again. A receiving client SHOULD keep each `jti` it has processed for at least 25 hours. A notification processed twice does no harm.
 - The event type is `https://hcp.example/spec/events/grant-revoked`. It names the grant revoked and when.
+- `reason` is optional: `revoked`, or `delegation-ended` where the grant ended because its delegation ended ([17.6](#176-ending-a-delegation)). Absent means `revoked`. For `delegation-ended`, `revokedAt` is the time the delegation ended. The delegation's own reason ([17.6](#176-ending-a-delegation)) is not sent.
 
-**Signing.** The SET MUST be signed with JWS using an asymmetric algorithm, with a key published in the JSON Web Key Set at the discovery document's `jwks_uri` ([19](#19-discovery-document)). Receiving clients MUST verify the signature, and SHOULD reject a token whose `iat` differs from local time by more than 300 seconds.
+**Signing.** The SET MUST be signed with JWS using an asymmetric algorithm, with a key published in the JSON Web Key Set at the discovery document's `jwks_uri` ([19](#19-discovery-document)). Receiving clients MUST verify the signature, and SHOULD reject a token whose `iat` differs from local time by more than 300 seconds. Because every attempt is signed afresh (below), no exception to this check is needed for a delayed delivery.
 
 **Delivery.** Delivery is an HTTP POST of the SET, with media type `application/secevent+jwt`, as RFC 8935 specifies. The client acknowledges receipt with 202 Accepted, or rejects the token with 400 and an RFC 8935 error code.
 
-**Retry.** Delivery MUST be retried on connection failure and on any response other than 202 or 400, with exponential backoff, for at least 5 attempts over at least 1 hour before delivery is abandoned. Every attempt MUST carry the same token. A 400 response ends delivery and is recorded as abandoned, with the client's error code.
+**Retry.** Delivery MUST be retried on connection failure and on any response other than 202 or 400, with exponential backoff, for at least 5 attempts over at least 1 hour before delivery is abandoned. Each attempt MUST be a newly signed token with a fresh `iat`, carrying the same `jti` and the same event as every other attempt. A retry is the same notification signed again, not a new one: it changes when the token was signed, never what it reports, and a receiver's freshness check (above) applies to each attempt's own `iat`. A 400 response ends delivery and is recorded as abandoned, with the client's error code.
+
+- Only attempts actually made count toward that minimum. None is counted for time during which the HCP Provider was stopped; when it resumes, delivery continues with a newly signed token.
+- A provider MAY end delivery 24 hours or more after the first attempt, once the minimum has been met. Where the provider was stopped long enough to pass that time, the minimum is met first.
 
 Auditing, abuse controls, and independence from revocation are Core requirements ([6.2.3](#623-revocation-notification), [6.2.4](#624-when-notification-fails)).
 # 10. MCP Binding
@@ -3559,8 +3622,8 @@ A delegation ends:
 
 When a delegation ends:
 
-- Every grant authorized under it ends at that moment. Its `status` becomes `expired`, and the HCP Provider appends `grant.expired` with reason `delegation-ended` ([8.2](#82-log-entry-structure)). Invalidation and notification follow 6.2.2–6.2.4, as for a revocation.
-- The HCP Provider appends a `delegation.ended` event, and sets `ended`.
+- Every grant authorized under it ends at that moment. Its `status` becomes `expired`, and the HCP Provider appends `grant.expired` with reason `delegation-ended` ([8.2](#82-log-entry-structure)). Invalidation and notification follow 6.2.2–6.2.4, as for a revocation; the notice carries `reason` `delegation-ended` ([9.9](#99-revocation-notification-delivery)).
+- The HCP Provider appends a `delegation.ended` event, and sets `ended`. Ending a delegation that has already ended changes nothing, and appends no second event.
 - Entries written under the delegation's grants are unaffected. They are the Context Subject's, and their provenance shows the grant under which each was written ([3.5](#35-provenance-layers)).
 - No grant carries over. The Context Subject authorizes any access they want to continue.
 
