@@ -10,7 +10,7 @@ Draft 4 will take in comments on Draft 3, the findings of the HCP Development an
 
 ## P1.1 Before v2 Is Final
 
-Δ CHANGED (v2-draft-4) --- Links the open questions #22 and #38 (#20, #49). Hard deletion and replay (#23) and in-flight reads (#2) are settled in this draft.
+Δ CHANGED (v2-draft-4) --- Links the open questions #22 and #38 (#20, #49) and the deferred outcome-inference issue #75 (#38). Hard deletion and replay (#23) and in-flight reads (#2) are settled in this draft.
 
 | Item | What remains open | Home |
 |--------------------------------|------------------------------------------------------------------|------------|
@@ -18,7 +18,9 @@ Draft 4 will take in comments on Draft 3, the findings of the HCP Development an
 
 This table is not a complete readiness checklist. Open technical questions include [E2E confidentiality and delivery (#22)](https://github.com/loyalagents/hcp-spec/issues/22). Its remedies and implications for a final release remain subject to review. Draft 4 settles hard deletion and replay (#23) in 5.4.2 and 9.6.
 
-[Mutation authority (#38)](https://github.com/loyalagents/hcp-spec/issues/38) still owns target-purpose restrictions, the person's correction authority, and category coverage for revision and withdrawal; requiring a named write purpose does not settle those questions. Draft 4 settles the handoff and ordering of an in-flight read (#2) in 6.2.2. Maintainers and implementers should revisit the open issues before treating the affected draft behavior as final.
+Inference about out-of-scope memories through ordinary write, import and preview outcomes is tracked in [#75](https://github.com/loyalagents/hcp-spec/issues/75), with the current limitation described in 21.4. Permission-policy separation does not resolve that question. No new import permission, delegated-import ban or conflict-processing redesign is selected by this amendment.
+
+Draft 4 settles [mutation authority (#38)](https://github.com/loyalagents/hcp-spec/issues/38): it separates content-write and policy authority, defines all-current-category revision/withdrawal checks, and introduces version-specific use policies with direct rule administration (4.2.6, 5.2.9, 5.4.4). This is not a claim of implementation conformance. Draft 4 also settles the handoff and ordering of an in-flight read (#2) in 6.2.2. Maintainers and implementers should revisit the open issues before treating the affected draft behavior as final.
 
 ## P1.2 Done in Draft 2
 
@@ -32,10 +34,13 @@ Draft 3 includes the planned sections and features summarized in P3. Inclusion i
 
 ## P1.4 Later
 
-Δ CHANGED (v2-draft-4) --- The audit integrity format also covers redaction on hard deletion (#39).
+Δ CHANGED (v2-draft-4) --- The audit integrity format also covers redaction on hard deletion (#39). Records later policy extensibility, issuer delegation and bulk-history work (#38).
 
 | Item | What remains open | Home | Source |
 |--------------------------------|------------------------------------------------------------------|--------------|------------|
+| Portable issuer policy authorization | Standardized current client-to-issuer binding and explicit policy delegation, without upgrading existing attestation credentials or adding issuer inventory lookup. Initial direct access requires a verified provider-supported binding. | 3.6, 5.2.9, 13, 14.10 | [#38](https://github.com/loyalagents/hcp-spec/issues/38) |
+| Policy changes across several versions | Explicit scope, preview, concurrent-change handling and partial-failure behavior for a bulk operation. Current single-version edits and the latest-version ceiling remain sufficient for the initial contract. | 4.2.6, 5.4.4 | [#38](https://github.com/loyalagents/hcp-spec/issues/38) |
+| Additional restrictive policy types | Concrete recipient/other restriction semantics, controllers, composition and explicit support negotiation. Unknown security rules must never be ignored. | 4.2.6, Appendix A | [#38](https://github.com/loyalagents/hcp-spec/issues/38) |
 | Automated conflict resolution | Resolving a conflict without the Context Subject's act: confidence-weighted resolution, or deprecation of stale inferences. It waits for pilots to report how often conflicts arise, how people resolve them, and how often they accept proposals (G1.2). A registered dimension vocabulary waits for the values pilots adopt. | 4.7, 15 | v1 §7.2; workshop |
 | Cross-HCP federation | How two HCP instances share context. No new actor is needed: one provider acts as a client toward another. | A Federation Profile | v1 §7.5 |
 | On-device and federated execution | Keeping sensitive context on the person's device. Core is unaffected. | G1.3 | v1 §7.4 |
@@ -105,7 +110,7 @@ The changelog is in P3. A v1 → v2 section map recording where each v1 section 
 
 # P3. Changelog
 
-Δ CHANGED (v2-draft-4) --- A 2.0-draft-4 row; the November 27 working-revision note is folded into it.
+Δ CHANGED (v2-draft-4) --- A 2.0-draft-4 row; the #49 and #38 working revisions are folded into it.
 
 | Version | Date | Summary |
 |----------------|----------------------|------------------------------------------------------------------|
@@ -116,8 +121,7 @@ The changelog is in P3. A v1 → v2 section map recording where each v1 section 
 | 2.0-draft-1 | October 11, 2026 | Restructured into Parts with Core, bindings, profiles, and implementation guides; the actor and provenance model; per-Part conformance identifiers and packages; the corrections that restructuring touched. The invariant counts in 1.0-draft-4 are corrected: seven adopted, eight deferred. |
 | 2.0-draft-2 | October 29, 2026 | One entry model with evidence, relationships and a status lifecycle; purposes and structured authorization; disclosures with use-until and revocation reach; Security Event Token notifications; structured audit and a disclosure summary; import; credential status and one mandatory securing mechanism; Health and Education Context Profiles; the Delegated Authorization Profile; standing rules; inputs from the October 2026 Portable Memory workshop. |
 | 2.0-draft-3 | November 6, 2026 | Four pages: Introduction, Specification, Guides, Path to v2 Final; Terms and References. Several categories per entry, described in discovery; the basis and permitted purposes of an assertion; provenance on request. Conflict proposals and issuer-attested conflicts. Directives for agents and the first client claim. One level of sub-delegation, and delegated attestation. End-to-end encrypted storage. Onward sharing of Low-sensitivity context with the person's approval. Security and Privacy Considerations. An overview, worked use cases, a comparison with related protocols, and deployment patterns. Examples labelled by direction; concrete HTTP examples; RFC 3339 times. |
-| 2.0-draft-4 | In preparation | Committed-write completion separated from response disclosure; a named purpose for create, revise and withdraw; HTTP soft withdrawal by POST; authorized HTTP retries and an unresolved-outcome response (#49). What the log records, and the status of implementations and open questions (#20). |
-
+| 2.0-draft-4 | In preparation | Committed-write completion separated from response disclosure; a named purpose for create, revise and withdraw; HTTP soft withdrawal by POST; authorized HTTP retries and an unresolved-outcome response (#49). What the log records, and the status of implementations and open questions (#20). Content-write authority separated from versioned principal/issuer use-policy administration; authorized replacement and policy inheritance; lifecycle preservation, scoped audit views and safe conversion/import under wire contract `2.0-draft-4.1` (#38, #51). Outcome inference remains open (#75). |
 
 A v1 → v2 section map, recording where each v1 section went and listing every rule tightened in the move, is available on request.
 
