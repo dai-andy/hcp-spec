@@ -946,14 +946,14 @@ Source labels and ordinary authorship confer no authority to administer a policy
 
 A create or revise sets the new version's policy through two bounded inputs, never by supplying `usePolicy` itself ([4.2.6.8](#4268-retired-fields-portability-and-extension)).
 
-**`narrowPurposes`.** Create and revise accept an optional `narrowPurposes`, an array of distinct purpose codes, valid for every declaration type, including `issuer-attested` writes.
+**Narrowing on a write.** Create and revise accept an optional `narrowPurposes`, an array of distinct purpose codes, valid for every declaration type, including `issuer-attested` writes.
 
 - It intersects the new version's inherited principal rule. It cannot widen or remove a principal restriction.
 - Where it is omitted, the inherited rule is preserved. A create starts without a principal rule, except for a superseding replacement ([4.2.6.4](#4264-superseding-replacements)).
 - The content, this narrowing and their required audit MUST commit together.
 - The contributor recorded is the client that actually wrote, not an explicit policy decision by the person.
 
-**`issuerPurposes`.** An authorized `issuer-attested` write may also supply `issuerPurposes`, an array of distinct purpose codes or null.
+**Issuer terms on a write.** An authorized `issuer-attested` write may also supply `issuerPurposes`, an array of distinct purpose codes or null.
 
 - An array sets the new version's issuer rule; null removes it from the new version.
 - Where it is omitted, the new version inherits the current version's issuer rule if the established issuer is the same, and otherwise has no issuer rule.
