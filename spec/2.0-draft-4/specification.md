@@ -346,6 +346,12 @@ An HCP Client acts in one of two capacities:
 
 The same software MAY act in both capacities under different credentials. The capacity is a property of the credentials presented, not of the software.
 
+A Management Client's credentials, and what they do not cover:
+
+- A key the Authorizing Principal enrolled for a Management Client, and proved on each request, counts as credentials obtained by authenticating for that purpose. A bearer token is not required.
+- When a Management Client reads the person's context for management, naming a purpose is optional. Where it names one, the purpose is recorded ([8](#8-audit)).
+- A Management Client's create, revise and withdraw still need a covering grant and a named purpose that grant approves, as every context write does ([5.6](#56-completion-and-response-disclosure), [6.1.5.2](#6152-purposes)). Management authority governs which results it may see, not whether it may write ([3.11](#311-actor-invariants), invariant 16).
+
 The HCP Client, not any model operating within it, is the security principal. The component that presents credentials holds the grant ([10](#10-mcp-binding)).
 
 ### 3.2.4 HCP Provider
