@@ -5,7 +5,7 @@ This appendix records the registries and published artifacts this specification 
 
 ## A.1 Registries
 
-Δ CHANGED (v2-draft-4) --- HTTP-only problem types, amended entry identifiers and the policy action (#49, #38). Category registry version 2 (#46).
+Δ CHANGED (v2-draft-4) --- HTTP-only problem types, amended entry identifiers and the policy action (#49, #38). Category registry version 2, and the `grant.narrowed` audit event type (#46).
 
 Each registry lists the values defined in this draft. The meaning of each value is defined in the section cited, and that definition governs. Until registries are published separately, this table is the registry.
 
