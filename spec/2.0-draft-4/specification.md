@@ -584,8 +584,15 @@ A grant authorizes an HCP Client — the authenticated party holding and present
 | 13 | Audit events MUST identify every security-relevant participant, not a generic user, agent, or system actor. | 3.9, 8 |
 | 14 | The HCP Client is responsible for downstream processing performed by models and other components operating under it. Delegating a request's construction to a model does not delegate the client's obligations under this specification. | 3.12, 6 |
 | 15 | An actor identity that cannot be verified MUST NOT be silently upgraded to a trusted identity. An unauthenticated or unverifiable caller MUST be recorded and treated as such, not promoted to trusted status by default or by omission. | 3.6, 6 |
+| 16 | Three authorities over an entry are separate: authority to write or correct its content, authority to change the restrictions on how its content may be used, and authority to receive its content. Holding any one of them MUST NOT by itself confer either of the others. | 4.2.6, 5.2.9, 5.4.4 |
+| 17 | No operation silently weakens an entry's use policy. A revision, replacement, conversion, export or import MUST NOT loosen a restriction on how an entry's content may be used, or pass control of a restriction to another party. A restriction is loosened only by the party that controls it, deliberately, through the operation provided for that purpose. | 4.2.6, 4.3, 5.4 |
+| 18 | Each version of an entry remains bound by the restrictions recorded on it. Loosening the restrictions on a later version MUST NOT remove a restriction on an earlier one. | 4.2.6 |
+| 19 | A use restriction the HCP Provider cannot read, establish or enforce MUST NOT be treated as absent. Whatever depends on it, whether a disclosure or a write that would inherit it, is refused. An unknown restriction is not the same as no restriction. | 4.2.6, 4.3, 5.4.3 |
+| 20 | Restrictions on how an entry may be used MUST NOT by themselves prevent a party with current write authority from correcting or withdrawing it. | 4.2.6 |
+| 21 | Every use restriction has an identified party that controls it. Supplying, writing or correcting an entry does not by itself make a party the controller of a restriction on it. | 4.2.6, 5.4.4, 17 |
+| 22 | A recorded identity is not current authority. That an entry records who supplied or attested it, including in an imported history, does not authorize anyone to change its restrictions now. Authority to act is established by the credentials presented at the time. | 4.2.6, 5.2.9, 5.4.3 |
 
-Invariants 5, 6, 9, 10, 14, and 15 were adopted in v1 at 4.1.8, and invariant 11 at 2.4.1. Invariants 1–4, 7, 8, 12, and 13 are new in v2.
+Invariants 5, 6, 9, 10, 14, and 15 were adopted in v1 at 4.1.8, and invariant 11 at 2.4.1. Invariants 1–4, 7, 8, 12, and 13 are new in v2. Invariants 16–22 are new in Draft 4.
 
 ## 3.12 Onward Disclosure
 
@@ -902,9 +909,18 @@ An assertion is judged by what it was drawn from. `assertion.basis` records that
 
 ## 4.2.6 Use Policy and Permitted Purposes
 
-Content-write authority and use-policy authority are separate. The wire contract is `2.0-draft-4` ([1.7](#17-conformance-identifiers), [9.3](#93-general-requirements)).
+A use policy limits the purposes for which the content of an entry version may be disclosed. It is separate from authority over the content itself: who may write or correct an entry, who may restrict how it is used, and who may receive it are three different questions, answered by different rules ([3.11](#311-actor-invariants), invariants 16–22). Each content version carries its own policy, and the restrictions on one version are not lost when another is written. The wire contract is `2.0-draft-4` ([1.7](#17-conformance-identifiers), [9.3](#93-general-requirements)).
 
-Every stored content version MUST carry `usePolicy`, an object with exactly one member, `rules`. `rules` is an object with optional `principal` and `issuer` members and no others. Each present rule is an object containing exactly `permittedPurposes`, an array of distinct purpose-code URIs ([6.1.5.2](#6152-purposes)). Unknown members anywhere in this subtree MUST be rejected. An absent rule imposes no additional purpose limit; an empty array permits no disclosure purpose. Rules restrict access; they never grant it.
+Worked outcomes of these rules, usable as test cases, are listed in G4.
+
+### 4.2.6.1 The Policy Object
+
+Every stored content version MUST carry `usePolicy`, an object with exactly one member, `rules`. `rules` is an object with two optional members, `principal` and `issuer`, and no others. Each rule present is an object containing exactly `permittedPurposes`, an array of distinct purpose codes ([6.1.5.2](#6152-purposes)). Unknown members anywhere in `usePolicy` MUST be rejected.
+
+- An absent rule imposes no additional purpose limit.
+- An empty `permittedPurposes` permits no disclosure purpose.
+- Rules restrict access; they never grant it.
+- Purpose codes are compared as exact strings ([6.1.5.2](#6152-purposes)).
 
 **Example: stored policy on an issuer-attested version**
 
@@ -913,39 +929,115 @@ Every stored content version MUST carry `usePolicy`, an object with exactly one 
         "issuer": { "permittedPurposes": ["https://purposes.example/care", "https://purposes.example/research"] }
     } }
 
-Controllers are derived, not caller-selected. The instance's Authorizing Principal controls the principal rule, through authorized management, including delegation under 17. The issuer rule is permitted only on an issuer-attested version and is controlled by that version's established issuer. Source labels and ordinary authorship confer no policy-administration authority.
+A rule is a restriction the protocol enforces. It is not proof of a legal obligation.
 
-For an issuer-attested version, its **established issuer** means the identifier in `record.provenance.assertedBy.id`, compared as an exact string regardless of the version's recorded assurance. This identifies which restrictions to preserve and combine; it neither upgrades assurance nor authenticates a caller. Direct administration still requires the current verified issuer binding in 5.2.9, including for imported or `unverified` versions.
+### 4.2.6.2 Who Controls Each Rule
 
-**Content writes.** Create and revise accept optional `narrowPurposes`, an array of distinct purpose codes. It is valid for every declaration type, including issuer-attested writes, and intersects the new version's inherited principal rule. Omission preserves that rule; create starts without one except for a superseding replacement below. It cannot widen or remove a principal restriction. Content, this narrowing and their required audit MUST commit together. The contributor is recorded as the actual writing client, not as an explicit policy decision by the person.
+Who controls a rule follows from the version; a caller cannot choose it.
 
-An authorized issuer-attested write may also supply `issuerPurposes`, a distinct-purpose array or null. The array sets the new version's issuer rule; null removes that new version's rule. Omission inherits the current version's rule where the established issuer is the same, otherwise there is no inherited issuer rule. Both inputs may occur together and MUST take effect atomically. `issuerPurposes` with an explicitly supplied non-issuer-attested declaration type is invalid request. When `issuerPurposes` is supplied and declaration type is inherited on revise, a stored non-issuer-attested type or insufficient issuer authority MUST instead produce opaque not authorized, without revealing the stored type or issuer. Effective declaration type and current issuer authority MUST be checked even when declaration type is inherited on revise. Existing attestation authority ([3.7](#37-statements-attributed-to-the-context-subject), [14.10](#1410-attestation-authorizations)) suffices for new-version terms; it does not authorize direct policy administration.
+- **The principal rule** is controlled by the instance's Authorizing Principal, through authorized management ([5.4.4](#544-principal-policy-access)). A delegate acts on it only within the limits of 5.4.4 and 17.4.
+- **The issuer rule** is permitted only on an `issuer-attested` version, and is controlled by that version's established issuer.
 
-A revision MUST NOT make a version issuer-attested unless the current version is already issuer-attested by the same established issuer. A revision of an issuer-attested current version MUST remain issuer-attested by that issuer or its authorized attestation client. These checks apply to every caller; failure is opaque not authorized ([5.5](#55-errors)), without revealing the stored declaration type or issuer. An issuer's attestation about a person/model entry and the person's correction to an attestation are separate assertions, created under their respective write authority. Neither takes over the other's entry history.
+For an `issuer-attested` version, its **established issuer** is the identifier in `record.provenance.assertedBy.id`, compared as an exact string whatever the version's recorded assurance. The established issuer identifies which restrictions to preserve and combine. It does not upgrade assurance, and it does not authenticate a caller: administering the rule directly still requires the current verified issuer binding of 5.2.9, including for imported or `unverified` versions.
 
-**Superseding replacements.** Every freshly asserted `supersedes` requests a real replacement. Its authorization, policy inheritance and lifecycle effects MUST NOT depend on whether the replacement and target have equal asserter identifiers. There is no informational fallback.
+Source labels and ordinary authorship confer no authority to administer a policy.
 
-When a create or revise asserts `supersedes` ([4.2.3](#423-relationships)), the provider MUST intersect the new version's principal rule with the current principal rule of every such target, evaluated at commit, before applying `narrowPurposes`. On revise, the replacement's own inherited principal rule also remains in this intersection. An absent rule adds no limit; an empty intersection permits no content disclosure. This applies even if a target is already deprecated or lifecycle precedence keeps it in another state. It copies no issuer rule, follows no transitive relationship, and creates no ongoing coupling: later target changes do not edit the replacement's policy.
+### 4.2.6.3 Policy Set on a Content Write
 
-Absence must be established: an unknown or unenforceable required inherited principal restriction, including one awaiting faithful conversion under 4.3, MUST NOT be treated as absent or replaced by an editable empty rule. Before committing a revision or superseding write, the provider MUST establish and enforce every required inherited principal restriction, including the revised entry's own inherited rule. If it cannot, the whole write MUST fail with opaque not authorized ([5.5](#55-errors)), without partial content, policy or lifecycle changes or a successful-write audit event. This copies no target issuer rule and does not alter recovery for an earlier or uncertain commit ([5.6](#56-completion-and-response-disclosure), [9.6](#96-idempotency)).
+A create or revise sets the new version's policy through two bounded inputs, never by supplying `usePolicy` itself ([4.2.6.8](#4268-retired-fields-portability-and-extension)).
 
-Existing role-correct target access and relationship-effect conditions still apply. In addition to write authority for the replacement, the same named execution purpose MUST have current write coverage for every current category and the target itself, for every `supersedes` target, regardless of its current status or whether that status will change. Other informational relationships and proposal peers still need only their existing authorized target access; this additional mutation check does not apply to them or to ordinary conflict quarantine ([4.7.2](#472-consequences)). A `contradicts` relationship alone does not authorize self-replacement ([4.7](#47-conflicts)). A failed target check MUST reject the whole write with opaque not authorized, without identifying hidden categories or target state.
+**`narrowPurposes`.** Create and revise accept an optional `narrowPurposes`, an array of distinct purpose codes, valid for every declaration type, including `issuer-attested` writes.
 
-The replacement content, inherited restrictions, authorized target lifecycle changes (including retained deprecation) and required audit MUST commit together. Target eligibility, policies and category authority MUST reflect the same commit decision, ordered with concurrent revisions, recategorization and policy changes. No separate `policy` action or administrative rule disclosure is needed to preserve these restrictions. Inheritance grants neither mutation authority over a target nor authority to disclose the replacement. Unlinked new assertions and informational relationships do not acquire automatic policy inheritance.
+- It intersects the new version's inherited principal rule. It cannot widen or remove a principal restriction.
+- Where it is omitted, the inherited rule is preserved. A create starts without a principal rule, except for a superseding replacement ([4.2.6.4](#4264-superseding-replacements)).
+- The content, this narrowing and their required audit MUST commit together.
+- The contributor recorded is the client that actually wrote, not an explicit policy decision by the person.
 
-**Direct changes.** Management may add, widen, narrow or remove the principal rule on a selected version ([5.4.4](#544-principal-policy-access)), never its issuer rule. A currently authenticated direct issuer may inspect its own version's issuer rule, and narrow it, under a separately approved `policy` action ([5.2.9](#529-issuer-policy-access)). It never widens or removes that rule in place: only the Context Subject loosens a restriction without a new version. Neither path replaces the whole policy. Content, content version, content provenance and confirmations remain unchanged. Each change MUST append `context.restricted` with the target version, rule kind, prior/new rule and real initiator ([8](#8-audit)). Re-attestation with different terms, wider or narrower, remains possible under existing write authority; it creates a new content version without inherited confirmations. The policy action controls in-place edits and administrative inspection, not every redisclosure of the same facts.
+**`issuerPurposes`.** An authorized `issuer-attested` write may also supply `issuerPurposes`, an array of distinct purpose codes or null.
 
-**Historical disclosure.** For selected version N and current latest content version C, a Context Client's purpose MUST satisfy the principal rules of both N and C, N's issuer rule where present, and C's issuer rule only when N and C are issuer-attested by the same established issuer. Compare established issuer identifiers exactly, not display names or source labels. Identifier equality here is only a restrictive test; it does not authenticate a caller or upgrade assurance. This also applies to imported histories. A later issuer does not acquire control of an earlier person statement or another issuer's attestation. Current grants, standing rules, target reach, lifecycle, validity, minimization and copy deadlines still apply. Management disclosure retains its separate authority.
+- An array sets the new version's issuer rule; null removes it from the new version.
+- Where it is omitted, the new version inherits the current version's issuer rule if the established issuer is the same, and otherwise has no issuer rule.
+- Where `narrowPurposes` and `issuerPurposes` are both supplied, they MUST take effect atomically.
+- `issuerPurposes` together with an explicitly supplied declaration type other than `issuer-attested` is invalid request ([5.5](#55-errors)).
+- Where a revision inherits its declaration type, the provider MUST still check the effective type and the caller's current issuer authority. A stored type other than `issuer-attested`, or insufficient issuer authority, MUST produce not authorized ([5.5](#55-errors)), revealing neither the stored type nor the issuer.
+- Existing attestation authority ([3.7](#37-statements-attributed-to-the-context-subject), [14.10](#1410-attestation-authorizations)) suffices to set the terms of a new version. It does not authorize direct policy administration ([4.2.6.5](#4265-direct-changes-to-a-rule)).
 
-A narrower latest principal rule can restrict all history. Widening it does not rewrite older versions' own limits. A broader latest issuer rule likewise cannot override the selected version's own rule. The same eligibility applies to fresh historical reads, delayed content-bearing write results and retries ([5.6](#56-completion-and-response-disclosure), [9.6](#96-idempotency)). Effective changes MUST permanently invalidate affected prepared/retained responses; restoration does not revive them. Revision, recategorization, policy change and release MUST be ordered so inherited rules and category authority reflect the state at commit and no invalidated prepared result escapes. No particular storage or locking mechanism is required.
+**Revisions and issuer integrity.** These checks apply to every caller. Failure is not authorized ([5.5](#55-errors)), revealing neither the stored declaration type nor the issuer.
 
-**Mutation is separate.** These purpose rules MUST NOT prevent an otherwise-authorized content revision or withdrawal, including when the old/new permitted-use sets are empty or disjoint. Whole-entry revise and withdraw require current `write` authority for every current category and the target, under one named execution purpose approved for each required category ([6.1.5.2](#6152-purposes)). Applicable version, rejection and lifecycle checks remain; the issuer-integrity checks above restrict revisions, not the person's otherwise-authorized withdrawal of an attestation. A person's correction requires explicit current write authority; management login alone is insufficient. Permission to execute does not authorize content disclosure.
+- A revision MUST NOT make a version `issuer-attested` unless the current version is already `issuer-attested` by the same established issuer.
+- A revision of an `issuer-attested` current version MUST remain `issuer-attested` by that issuer or its authorized attestation client.
 
-**Retired fields and portability.** `assertion.permittedPurposes` and `classification.permittedPurposes` are retired stored/write fields. Their presence, including null or empty values or a mixture with the new form, MUST produce invalid request on a write; they MUST NOT be preserved as ignored extensions. A content write MUST NOT accept caller-supplied `usePolicy` as a substitute for the two bounded inputs. Imports MUST reject each entry using the retired entry schema `https://hcp.example/spec/entry/2.0` or either retired field, even when the old-schema entry contains no purpose list. Exported versions carry their actual `usePolicy`; import MUST preserve rule kinds and version associations and reject an entry whose restrictions cannot be enforced, never relabel an issuer restriction as principal-controlled. A supported new-format export MUST be importable without a computed disclosure field. The effective-purpose projection exists only in 7.4, never in stored entries, management views or exports. Domain data inside `content` is not a retired HCP field.
+An issuer's attestation about an entry the person stated or a model inferred, and the person's correction to an attestation, are separate assertions, each created under its own write authority. Neither takes over the other's entry history.
 
-The initial policy supports these two purpose-rule kinds only. Additional restrictive semantics need explicit support and defined composition; ignored extension members are not safe extensibility. Portable issuer policy delegation and bulk historical edits are later work ([P1.4](path-to-v2-final.md#p14-later)). A rule is a protocol restriction, not proof of a legal obligation.
+### 4.2.6.4 Superseding Replacements
 
-Worked outcomes of these rules, usable as test cases, are listed in G4.
+**What a replacement is.** Every freshly asserted `supersedes` ([4.2.3](#423-relationships)) requests a real replacement. There is no informational fallback. Its authorization, the policy it inherits and its lifecycle effects MUST NOT depend on whether the replacement and its target record the same asserter identifier.
+
+**What it inherits.** When a create or revise asserts `supersedes`, the provider MUST intersect the new version's principal rule with the current principal rule of every target, evaluated at commit, before applying `narrowPurposes`.
+
+- On a revision, the replacement's own inherited principal rule also remains in the intersection.
+- An absent rule adds no limit. An empty intersection permits no content disclosure.
+- A target's rule applies even if the target is already deprecated, or lifecycle precedence keeps it in another state.
+- No issuer rule is copied, and no transitive relationship is followed.
+- Inheritance creates no ongoing coupling: later changes to a target do not edit the replacement's policy.
+
+**Absence must be established.** A required inherited principal restriction that is unknown or cannot be enforced, including one awaiting faithful conversion under 4.3, MUST NOT be treated as absent or replaced by an editable empty rule. Before committing a revision or a superseding write, the provider MUST establish and enforce every required inherited principal restriction, including the revised entry's own inherited rule. If it cannot, the whole write MUST fail with not authorized ([5.5](#55-errors)), with no partial change to content, policy or lifecycle, and no audit event of a successful write. This copies no target's issuer rule, and does not alter recovery for an earlier or uncertain commit ([5.6](#56-completion-and-response-disclosure), [9.6](#96-idempotency)).
+
+**Authority to replace.** The existing conditions on access to targets, for each role, and on the effects of relationships still apply. In addition:
+
+- Besides write authority for the replacement, the same named execution purpose MUST have current write coverage for every current category of every `supersedes` target, and for the target itself, whatever its current status and whether or not that status will change.
+- This additional check does not apply to other informational relationships or proposal peers, which still need only their existing authorized access to the target, nor to ordinary conflict quarantine ([4.7.2](#472-consequences)).
+- A `contradicts` relationship alone does not authorize self-replacement ([4.7](#47-conflicts)).
+- A failed target check MUST reject the whole write with not authorized, without identifying hidden categories or the target's state.
+
+**Committing a replacement.** The replacement content, the restrictions it inherits, the authorized lifecycle changes to its targets (including retained deprecation) and the required audit MUST commit together. Target eligibility, policies and category authority MUST reflect the same commit decision, ordered with concurrent revisions, recategorization and policy changes. No separate `policy` action, and no disclosure of any rule, is needed to preserve these restrictions. Inheritance grants neither authority to change a target nor authority to disclose the replacement. New assertions that supersede nothing, and informational relationships, inherit no policy automatically.
+
+### 4.2.6.5 Direct Changes to a Rule
+
+A rule can be changed in place, without a new content version, in two ways only:
+
+- **By management.** The principal rule of a selected version may be added, widened, narrowed or removed through management ([5.4.4](#544-principal-policy-access)), within the limits on delegates there. Management never changes an issuer rule.
+- **By the issuer.** A currently authenticated direct issuer may inspect its own version's issuer rule, and narrow it, under a separately approved `policy` action ([5.2.9](#529-issuer-policy-access)). It never widens or removes that rule in place: only the Context Subject loosens a restriction without a new version.
+
+Neither path replaces the whole policy, and neither changes the content, the content version, its provenance or its confirmations. Each change MUST append `context.restricted` with the target version, the rule kind, the prior and new rule, and the real initiator ([8](#8-audit)).
+
+An issuer may still re-attest with different terms, wider or narrower, under its existing write authority. That creates a new content version, which inherits no confirmations. The `policy` action governs in-place edits and administrative inspection; it does not govern every later disclosure of the same facts.
+
+### 4.2.6.6 Disclosure of Earlier Versions
+
+When a Context Client reads a selected version N of an entry whose current latest content version is C, its purpose MUST satisfy:
+
+- the principal rule of N and the principal rule of C;
+- N's issuer rule, where present;
+- C's issuer rule, only where N and C are `issuer-attested` by the same established issuer.
+
+Established issuer identifiers are compared exactly, never by display name or source label. Equality here is only a restrictive test: it neither authenticates a caller nor upgrades assurance. The same applies to imported histories. A later issuer does not acquire control of an earlier statement by the person, or of another issuer's attestation. Current grants, standing rules, target reach, lifecycle, validity, minimization and copy deadlines still apply. Management disclosure keeps its separate authority.
+
+A narrower latest principal rule restricts all history. Widening it does not rewrite the limits on older versions, and a broader latest issuer rule cannot override the selected version's own rule.
+
+These rules apply equally to fresh historical reads, delayed content-bearing write results and retries ([5.6](#56-completion-and-response-disclosure), [9.6](#96-idempotency)). A change that takes effect MUST permanently invalidate every affected prepared or retained response; restoring the earlier rule does not revive it. Revision, recategorization, policy change and release MUST be ordered so that inherited rules and category authority reflect the state at commit, and no invalidated prepared result escapes. No particular storage or locking mechanism is required.
+
+### 4.2.6.7 Changing Content Is Separate
+
+Use-policy rules MUST NOT prevent an otherwise authorized revision or withdrawal of content, even where the permitted purposes before and after are empty or share nothing ([3.11](#311-actor-invariants), invariant 20).
+
+- Revising or withdrawing a whole entry requires current `write` authority for every current category and for the target, under one named execution purpose approved for each required category ([6.1.5.2](#6152-purposes)). Where any is missing, the request fails with not authorized, without revealing the category.
+- Applicable checks on versions, rejection and lifecycle remain. The issuer-integrity checks in 4.2.6.3 restrict revisions; they do not restrict the person's otherwise authorized withdrawal of an attestation.
+- A person's correction requires explicit current write authority. Signing in to management alone is not enough.
+- Permission to make a change does not authorize disclosure of the content.
+
+### 4.2.6.8 Retired Fields, Portability and Extension
+
+**Retired fields.** `assertion.permittedPurposes` and `classification.permittedPurposes` are retired, for stored entries and for writes.
+
+- Either field on a write, including with a null or empty value or mixed with the new form, MUST produce invalid request. Neither is preserved as an ignored extension.
+- A content write MUST NOT accept a caller-supplied `usePolicy` in place of `narrowPurposes` and `issuerPurposes`.
+- Import MUST reject each entry that uses the retired entry schema `https://hcp.example/spec/entry/2.0`, or either retired field, even where an entry under the old schema carries no purpose list.
+- Domain data inside `content` is not a retired HCP field.
+
+**Export and import.** An exported version carries its actual `usePolicy`. Import MUST preserve each rule's kind and the version it belongs to, and MUST reject an entry whose restrictions cannot be enforced. It never relabels an issuer restriction as one the principal controls. A supported export in the new format MUST be importable without a computed disclosure field: the effective-purpose projection exists only in 7.4, never in stored entries, management views or exports.
+
+**Extension.** This draft defines these two rule kinds only. Any further restrictive semantics need explicit support and a defined composition; ignored extension members are not safe extensibility. A portable delegation of issuer policy, and bulk edits to historical versions, are later work ([P1.4](path-to-v2-final.md#p14-later)).
 
 ## 4.3 One Form, and Conversion from v1
 
@@ -1516,6 +1608,8 @@ Only management authority for the Authorizing Principal or an authorized delegat
 
 A delegate may read or update a principal rule only when every current category of the entry is within the delegation's scope. Check the full current scope before disclosing a rule or comparing update guards; insufficient scope is opaque not authorized, without identifying the excluded categories.
 
+Within scope, a delegate MAY narrow any principal rule, or add one where none is present. It MAY widen or remove a principal rule only where that rule's current value was set by the same delegate, as for standing rules ([6.3](#63-standing-rules), [9.4.14](#9414-standing-rules)); any other widening or removal is opaque not authorized. The HCP Provider determines who set a rule from its own record of each change ([8](#8-audit)). A rule set by the Context Subject, by another delegate, or through a content write stays as strict as it is until its controller loosens it ([3.11](#311-actor-invariants), invariant 21).
+
 Read selects `entryId` and optionally `version` (omitted means current). Update requires `entryId`, explicit `version`, `rule` equal to `principal`, `expectedVersion`, `expectedRuleToken`, and `permittedPurposes` (a distinct-purpose array, or null to remove the selected principal rule). The old request containing only `permittedPurposes` and `expectedVersion` is invalid request, not an alias for setting the latest rule. Removing this rule does not promise to remove other versions' restrictions. No operation purpose or context grant is required for these governance operations.
 
 Each request is closed to the fields specified for it, after the binding maps path, query and body fields. Unrecognized members MUST produce invalid request, as in 5.2.9.
@@ -1746,7 +1840,7 @@ Under end-to-end encrypted storage, filtering by anything other than categories 
 
 ### 6.1.5.2 Purposes
 
-A purpose is a code, an absolute URI, with a description the person can read. This specification registers no purpose codes. Codes defined elsewhere, such as those of the Personal Data Portability Protocol ([I10](introduction.md#i10-related-work)), MAY be used.
+A purpose is a code, an absolute URI, with a description the person can read. Purpose codes are compared as exact strings, character for character, without normalization, wherever this specification compares them: in a grant, a request, a use-policy rule ([4.2.6](#426-use-policy-and-permitted-purposes)) or a standing rule. This specification registers no purpose codes. Codes defined elsewhere, such as those of the Personal Data Portability Protocol ([I10](introduction.md#i10-related-work)), MAY be used.
 
 - Every detail in a grant's `access` MUST carry at least one purpose. A grant is never issued without one.
 - Before the approving act, the Authorizing Principal MUST be shown the description of each purpose ([6.1.6](#616-authorization-is-distinct-from-authentication)).
@@ -1771,7 +1865,7 @@ Authorization MUST NOT be inferred from authentication. The existence of an auth
 Where a redirect-based OAuth flow is used, this separation is structural: the Authorizing Principal leaves the client, authorizes, and returns. Where grants are obtained through another authenticated channel — an in-application session, a messaging interface, an LLM-mediated dialogue — the separation MUST be preserved explicitly:
 
 - The Authorizing Principal MUST perform an affirmative act to create a grant, distinct from any act by which they authenticated.
-- Before that act, the Authorizing Principal MUST be told which categories are requested, each as the HCP Provider describes it ([4.5](#45-category-vocabulary)), which actions are permitted on them, the purposes for which they are requested ([6.1.5.2](#6152-purposes)), the longest time a disclosed copy may be used ([7.6](#76-use-until)), whether the grant is temporary or persistent, when it expires, the HCP Client and its Client Operator ([3.2.8](#328-client-operator-and-provider-operator)), the Requesting Party where it differs from the Context Subject ([3.4](#34-the-grant-binds-the-actors)), and, where the client declared one, the record the law requires it to keep and that revoking will not remove what it has kept there ([6.2.5](#625-copies-kept-under-a-legal-obligation)). Where a standing rule excludes a requested category, they MUST be told so ([6.3](#63-standing-rules)). Where a detail includes `provenance`, they MUST be told, as a separate item, that the client will see which apps and organizations contributed each entry ([7.4.1](#741-provenance-on-request)). They MUST be told whether the client has claimed to follow their directives ([6.4](#64-directives)). Where the request asks for onward sharing, they MUST be told so, and it is elected as 6.1.4 requires.
+- Before that act, the Authorizing Principal MUST be told which categories are requested, each as the HCP Provider describes it ([4.5](#45-category-vocabulary)), which actions are permitted on them, the purposes for which they are requested ([6.1.5.2](#6152-purposes)), the longest time a disclosed copy may be used ([7.6](#76-use-until)), whether the grant is temporary or persistent, when it expires, the HCP Client and its Client Operator ([3.2.8](#328-client-operator-and-provider-operator)), the Requesting Party where it differs from the Context Subject ([3.4](#34-the-grant-binds-the-actors)), and, where the client declared one, the record the law requires it to keep and that revoking will not remove what it has kept there ([6.2.5](#625-copies-kept-under-a-legal-obligation)). Where a standing rule excludes a requested category, they MUST be told so ([6.3](#63-standing-rules)). Where a detail includes `provenance`, they MUST be told, as a separate item, that the client will see which apps and organizations contributed each entry ([7.4.1](#741-provenance-on-request)). Where a detail includes `policy`, they MUST be told, as a separate item, that the client may inspect and narrow the restrictions it set as issuer on entries it attested ([5.2.9](#529-issuer-policy-access)). They MUST be told whether the client has claimed to follow their directives ([6.4](#64-directives)). Where the request asks for onward sharing, they MUST be told so, and it is elected as 6.1.4 requires.
 - The act MUST be recorded as a `grant.issued` event, carrying in detail the modality through which it was obtained and the strength of the authentication behind it, as `acr` (OpenID Connect Core 1.0).
 - Before a grant reaches a High-sensitivity category ([4.5](#45-category-vocabulary)), the Authorization Service SHOULD require more than a sign-on through a messaging application alone ([21.3](#213-grants)).
 - The categories, actions, or purposes of an existing grant MUST NOT be widened without a further affirmative act meeting the same requirements. A client requiring additional categories obtains a new grant or replaces the existing one.
@@ -3856,7 +3950,7 @@ A delegation records one person's authority to act as Authorizing Principal for 
 
 - A high-sensitivity category ([4.5](#45-category-vocabulary)), and any custom category whatever sensitivity is declared for it, MAY be in scope only where it is listed in `basis.covers`, recording that the basis extends to it. A parent's authority over a minor's learning context does not by itself extend to their `health_context`.
 - A grant authorized by the delegate MUST NOT reach a category or action outside the delegation's scope, or one a standing rule denies ([6.3](#63-standing-rules)). A request for one is refused at issuance. A delegate may set standing rules within the delegation's scope, which the Context Subject can remove ([6.3](#63-standing-rules)).
-- All delegated governance reaches only entries within scope. Entry-level governance ([5.4](#54-governance-operations)) and whole-entry management inspection/export require every current category of each affected entry within scope. This includes principal policy access, confirmation/rejection and recategorization; recategorization also requires every resulting category within scope. Check before guards, comparisons or disclosure, ordered with concurrent category changes. Insufficient scope is opaque not authorized, without identifying excluded categories.
+- All delegated governance reaches only entries within scope. Entry-level governance ([5.4](#54-governance-operations)) and whole-entry management inspection/export require every current category of each affected entry within scope. This includes principal policy access, where a delegate widens or removes only a rule it set ([5.4.4](#544-principal-policy-access)), confirmation/rejection and recategorization; recategorization also requires every resulting category within scope. Check before guards, comparisons or disclosure, ordered with concurrent category changes. Insufficient scope is opaque not authorized, without identifying excluded categories.
 - Authority covers every required effect on other entries, including deprecation, quarantine, reactivation and changes to conflict state or relationships. If any such effect is out of scope, reject the whole governance act before any mutation. Import applies this rule per incoming entry, including mandatory conflict detection, and checks incoming, mapped and already-held categories before comparisons ([5.4.3](#543-import)). It MUST NOT defer required import effects and relabel them independent provider activity to bypass scope.
 - Delegated inspection/export omits out-of-scope entries and versions without revealing their existence. Within a visible entry, omit the complete relationship/proposal if its target or any entry named by its proposal is outside scope or its current scope cannot be established; do not merely remove its target identifier. Stored records remain unchanged. Audit views follow 17.7, including export's optional audit. These requirements do not change ordinary Context Client read rules or genuinely independent provider conflict detection.
 

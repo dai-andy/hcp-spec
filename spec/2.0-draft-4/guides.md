@@ -225,7 +225,7 @@ Saying so does not change what is withheld; it lets the person understand why an
 
 **A test across modalities.** Could a person who wanted temporary access end up with persistent access without having done something specifically to choose it? If so, the pattern does not satisfy 6.1.4, whatever its form.
 
-**Use-policy outcomes.** The rules in 4.2.6 produce the following outcomes. They are worked cases, useful as tests; the requirements are those in 4.2.6.
+**Use-policy outcomes.** The rules in 4.2.6, with those on conflicts ([4.7](specification.md#47-conflicts)), issuer policy access ([5.2.9](specification.md#529-issuer-policy-access)), completion ([5.6](specification.md#56-completion-and-response-disclosure)) and delegated scope ([17.4](specification.md#174-scope-and-grants-under-a-delegation)), produce the following outcomes. They are worked cases, useful as tests; the requirements are those in the sections cited.
 
 | Case | Outcome |
 |---|---|
