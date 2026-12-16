@@ -716,10 +716,10 @@ if D4:
         published = open(os.path.join(output, 'specification.md'), encoding='utf-8').read()
     for label, requirement in (
         ('wire contract', 'Clients MUST select and check it as specified in 9.3 and 10.2'),
-        ('separate authority', 'Content-write authority and use-policy authority are separate.'),
-        ('issuer lineage', 'A revision MUST NOT make a version issuer-attested unless the current version is already issuer-attested by the same established issuer.'),
-        ('replacement atomicity', 'The replacement content, inherited restrictions, authorized target lifecycle changes (including retained deprecation) and required audit MUST commit together.'),
-        ('uniform replacement', 'Every freshly asserted `supersedes` requests a real replacement.'),
+        ('separate authority', 'who may write or correct an entry, who may restrict how it is used, and who may receive it are three different questions'),
+        ('issuer lineage', 'A revision MUST NOT make a version `issuer-attested` unless the current version is already `issuer-attested` by the same established issuer.'),
+        ('replacement atomicity', 'The replacement content, the restrictions it inherits, the authorized lifecycle changes to its targets (including retained deprecation) and the required audit MUST commit together.'),
+        ('uniform replacement', 'requests a real replacement. There is no informational fallback.'),
         ('retained deprecation', 'The provider MUST emit `record.deprecated: true` whenever deprecation is masked'),
         ('explicit self-replacement', 'Self-replacement requires `supersedes` within an authorized create or revise'),
         ('replacement/conflict composition', '4.7.2 MUST NOT additionally quarantine either entry because of that pair.'),
