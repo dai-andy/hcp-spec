@@ -330,6 +330,8 @@ op('import-request', 'Import request', '5.4.3, 9.4.11', {'type': 'object', 'prop
 op('import-result', 'Import result', '5.4.3, 5.6, 9.4.11' if D4 else '5.4.3, 9.4.11', write_result({'type': 'object', 'properties': {
     'outcomes': arr(obj({'id': S, 'outcome': {'enum': ['imported', 'converted', 'skipped', 'rejected']}, 'reason': S}, ['id', 'outcome'],
                         allOf=[{'if': {'properties': {'outcome': {'const': 'rejected'}}}, 'then': {'required': ['reason']}}])),
+    **({'notApplied': arr(obj({'kind': {'enum': ['standing-rule', 'directive']}, 'id': S, 'reason': S}, ['kind', 'reason']),
+                          description="A delegate's import: each standing rule or directive in the export that was not applied (5.4.3, 17.4).")} if D4 else {}),
     'dryRun': {'type': 'boolean'}}, 'required': ['outcomes']}))
 summary_client = obj({
     'client': rc('clientDescription'),

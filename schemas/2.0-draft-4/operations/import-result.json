@@ -49,6 +49,31 @@
             ]
           }
         },
+        "notApplied": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "standing-rule",
+                  "directive"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ]
+          },
+          "description": "A delegate's import: each standing rule or directive in the export that was not applied (5.4.3, 17.4)."
+        },
         "dryRun": {
           "type": "boolean"
         }
