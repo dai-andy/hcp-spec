@@ -4602,14 +4602,14 @@ A normative reference is one an implementation needs in order to conform. Where 
 | RFC 7523 | JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants, IETF. https://www.rfc-editor.org/rfc/rfc7523 | 13.6 |
 | RFC 7636 | Proof Key for Code Exchange by OAuth Public Clients, IETF. https://www.rfc-editor.org/rfc/rfc7636 | I9, 13.6 |
 | RFC 8417 | Security Event Token (SET), IETF. https://www.rfc-editor.org/rfc/rfc8417 | I9, 6.2.3, 9.9 |
-| RFC 8414 | OAuth 2.0 Authorization Server Metadata, IETF. https://www.rfc-editor.org/rfc/rfc8414 |
+| RFC 8414 | OAuth 2.0 Authorization Server Metadata, IETF. https://www.rfc-editor.org/rfc/rfc8414 | 13.2 |
 | RFC 8628 | OAuth 2.0 Device Authorization Grant, IETF. https://www.rfc-editor.org/rfc/rfc8628 | I9, 13.2, 13.3 |
 | RFC 8705 | OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens, IETF. https://www.rfc-editor.org/rfc/rfc8705 | 13.6 |
 | RFC 8707 | Resource Indicators for OAuth 2.0, IETF. https://www.rfc-editor.org/rfc/rfc8707 | I9, 13.3 |
 | RFC 8935 | Push-Based Security Event Token (SET) Delivery Using HTTP, IETF. https://www.rfc-editor.org/rfc/rfc8935 | I9, 9.9 |
 | RFC 9396 | OAuth 2.0 Rich Authorization Requests, IETF. https://www.rfc-editor.org/rfc/rfc9396 | I9, I10, 2.8, 6.1.5, 13.3 |
 | RFC 9457 | Problem Details for HTTP APIs, IETF. https://www.rfc-editor.org/rfc/rfc9457 | I9, 9.7 |
-| RFC 9449 | OAuth 2.0 Demonstrating Proof of Possession (DPoP), IETF. https://www.rfc-editor.org/rfc/rfc9449 |
+| RFC 9449 | OAuth 2.0 Demonstrating Proof of Possession (DPoP), IETF. https://www.rfc-editor.org/rfc/rfc9449 | 9.3 |
 | RFC 9700 | Best Current Practice for OAuth 2.0 Security, IETF. https://www.rfc-editor.org/rfc/rfc9700 | I9, 13.1, 13.6 |
 | RFC 9728 | OAuth 2.0 Protected Resource Metadata, IETF. https://www.rfc-editor.org/rfc/rfc9728 | I9, 13.5, 19.3 |
 | VC Data Model 2.0 | Verifiable Credentials Data Model v2.0, W3C. https://www.w3.org/TR/vc-data-model-2.0/ | I9, 2.8, 3.2.10, 14.2, 14.5 |
