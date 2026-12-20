@@ -1726,7 +1726,7 @@ Scope strings are a compact view of a grant's `access` ([6.1.5](#615-grant-repre
 
 ### 6.1.2 How Grants Are Obtained
 
-The grant types available, and the authorization requests that start them, are defined by the authorization profiles: OAuth grant types and their requests in the OAuth Interop Profile ([13](#13-oauth-interop-profile)); a non-OAuth authenticated channel, for first-party access only, in the First-Party Authorization Profile ([12](#12-first-party-authorization-profile)). Token lifetimes are defined by the OAuth Interop Profile ([13](#13-oauth-interop-profile)).
+The grant types available, and the authorization requests that start them, are defined by the authorization profiles: OAuth grant types and their requests in the OAuth Interop Profile ([13](#13-oauth-interop-profile)); a non-OAuth authenticated channel for first-party access, in the First-Party Authorization Profile ([12](#12-first-party-authorization-profile)); and, beside OAuth, a request the client makes to the HCP Provider and the person decides through the provider, for any client ([13.7](#137-requests-decided-through-the-provider)). Token lifetimes are defined by the OAuth Interop Profile ([13](#13-oauth-interop-profile)).
 
 The term "session" is not used normatively in this specification. Temporary grants are bounded by an absolute expiry timestamp, not by an implementation-defined session lifetime.
 
@@ -3511,7 +3511,7 @@ The assistant submitted the statement as `person-declared`, so the provider reco
 
 This profile permits grants to be obtained through an authenticated channel other than OAuth 2.0, for HCP Clients operated by the Provider Operator. It is identified as https://hcp.example/spec/profiles/first-party-authorization/2.0 ([1.7](#17-conformance-identifiers)), and it is the authorization profile of the First-Party package ([18](#18-conformance-claims-and-packages)). It replaces v1's `"authorization_profile": "first-party"`.
 
-An implementation claiming this profile accepts only first-party clients: HCP Clients whose Client Operator is the Provider Operator. An implementation that accepts, or holds itself out as accepting, authorization requests from any HCP Client it does not itself operate MUST claim the OAuth Interop Profile instead ([13](#13-oauth-interop-profile), [18](#18-conformance-claims-and-packages)).
+An implementation claiming this profile accepts only first-party clients: HCP Clients whose Client Operator is the Provider Operator. An implementation that accepts, or holds itself out as accepting, authorization requests from any HCP Client it does not itself operate MUST claim the OAuth Interop Profile instead ([13](#13-oauth-interop-profile), [18](#18-conformance-claims-and-packages)). It may then also accept such requests through a channel of the kind 13.7 sets out.
 
 ## 12.2 Requirements
 
@@ -3521,7 +3521,7 @@ An implementation claiming this profile:
 - MUST list this profile's identifier in `conformsTo`, and MUST NOT list the OAuth Interop Profile's ([19](#19-discovery-document));
 - is not eligible for the Provider Interop or Agent Interop packages ([18](#18-conformance-claims-and-packages)).
 
-The authenticated channel may be an in-application session, a messaging interface, or an LLM-mediated dialogue ([6.1.6](#616-authorization-is-distinct-from-authentication)). This specification does not mandate a wire-level request format for it; the channel supplies its own mechanism for a client to name the categories and actions it needs. What is mandated is the outcome specified in 6.1.6 and 6.1.7: before the Authorizing Principal acts, they MUST be told what 6.1.6 lists, and the act MUST be recorded as a `grant.issued` event. The grant is recorded as 6.1.5 specifies, with its `access` and the purposes approved; where the client names no purpose, the Authorizing Principal chooses one in the channel ([6.1.5.2](#6152-purposes)).
+The authenticated channel may be an in-application session, a messaging interface, or an LLM-mediated dialogue ([6.1.6](#616-authorization-is-distinct-from-authentication)). This specification does not mandate a wire-level request format for it; the channel supplies its own mechanism for a client to name the categories and actions it needs. The channel may be defined outside this specification, a Trust Task grant request for example ([G6.4](guides.md#g64-parties-and-authentication)). What is mandated is the outcome specified in 6.1.6 and 6.1.7: before the Authorizing Principal acts, they MUST be told what 6.1.6 lists, and the act MUST be recorded as a `grant.issued` event. The grant is recorded as 6.1.5 specifies, with its `access` and the purposes approved; where the client names no purpose, the Authorizing Principal chooses one in the channel ([6.1.5.2](#6152-purposes)).
 
 Where an implementation claiming this profile issues access or refresh tokens, their lifetimes MUST NOT exceed the maxima in 13.4.
 
@@ -3538,7 +3538,7 @@ First-party-only conformance forgoes cross-implementation portability, which is 
 
 This profile obtains and represents grants using OAuth 2.0 (RFC 6749). It is identified as https://hcp.example/spec/profiles/oauth-interop/2.0 ([1.7](#17-conformance-identifiers)), and it is required for the Provider Interop and Agent Interop packages ([18](#18-conformance-claims-and-packages)). It replaces v1's `"authorization_profile": "oauth2"`.
 
-Under this profile the Authorization Service is an OAuth 2.0 authorization server and the HCP Provider is an OAuth 2.0 resource server ([3.2.5](#325-authorization-service)). Each grant ([6.1.5](#615-grant-representation)) corresponds to an OAuth authorization, and an access token is a credential representing it ([3.1](#31-roles-entities-and-components)). The grant semantics in 6 are unchanged by this profile; OAuth is the mechanism by which they are obtained. The profile follows the OAuth 2.0 Security Best Current Practice (RFC 9700), as 13.6 sets out.
+Under this profile the Authorization Service is an OAuth 2.0 authorization server and the HCP Provider is an OAuth 2.0 resource server ([3.2.5](#325-authorization-service)). Each grant ([6.1.5](#615-grant-representation)) obtained through OAuth corresponds to an OAuth authorization, and an access token is a credential representing it ([3.1](#31-roles-entities-and-components)). A grant obtained through a channel of the kind 13.7 sets out is represented by an access token in the same way. The grant semantics in 6 are unchanged by this profile; OAuth is the mechanism by which they are obtained. The profile follows the OAuth 2.0 Security Best Current Practice (RFC 9700), as 13.6 sets out.
 
 ## 13.2 Grant Types
 
@@ -3600,6 +3600,17 @@ An implementation claiming this profile MUST follow the OAuth 2.0 Security Best 
 - Access tokens are audience-restricted to the HCP Provider ([13.3](#133-grant-request)), and the provider checks the grant's current status on every request ([6.2.2](#622-revocation-propagation)).
 
 The `policy` action ([6.1.5](#615-grant-representation)) is requested through the same scope/authorization-detail mechanisms and requires its own affirmative approval. OAuth client authentication alone does not prove the current direct-issuer binding required by 5.2.9; the provider documents and verifies that binding separately. Attestation-only delegation does not supply it.
+
+## 13.7 Requests Decided Through the Provider
+
+An implementation claiming this profile MAY also accept grant requests through another authenticated channel, from any HCP Client, where the client makes its request to the HCP Provider and the person decides through the provider. A Trust Task grant request is one such channel ([G6.4](guides.md#g64-parties-and-authentication)). It is offered beside the OAuth request of 13.3, which the implementation MUST still accept. Every grant issued through it meets 6.1.4 to 6.1.7 in full, and the implementation MUST also:
+
+- receive the request from the client itself, and put it to the Authorizing Principal only through the provider's own interface or the person's Management Client ([3.2.3](#323-hcp-client)), never through the client or anything the client supplies;
+- authenticate the client against its registration before putting the request to the person, refuse a request from a client it has not registered, and show the person only the registered names of the client and its Client Operator ([3.2.8](#328-client-operator-and-provider-operator));
+- deliver the access token only to the client that made the request, as authenticated in it;
+- limit how often requests from one client are put to the person, and let the person refuse further requests from that client, so that repeated requests cannot wear down the person's judgement.
+
+Tokens issued this way are subject to 13.4. A later draft is expected to define a profile for requests of this kind that builds on these requirements, so that an implementation meeting them remains conformant ([P1.4](path-to-v2-final.md#p14-later)).
 # 14. VC Evidence Profile
 
 ## 14.1 Scope
