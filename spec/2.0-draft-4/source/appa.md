@@ -141,7 +141,7 @@ The amendment adds Core schemas for issuer/principal policy read and update requ
 
 ## A.3 Extension Points
 
-Δ CHANGED (v2-draft-4) --- Policy-specific exceptions to extension preservation (#38).
+Δ CHANGED (v2-draft-4) --- Policy-specific exceptions to extension preservation (#38). A row for directive actions, which 6.4 cites (#52).
 
 The closed `usePolicy` subtree and retired HCP purpose fields are exceptions to extension preservation (4.2.6). Unknown policy members and retired write fields MUST be rejected, never preserved uninterpreted. MCP rejects retired write aliases even if descriptors omit them. Distinct entry-schema and protocol identifiers plus client checks prevent silent policy loss (9.3, 10.2).
 
@@ -151,6 +151,7 @@ A custom value at any extension point below MUST be an absolute URI under a doma
 |------------------------------|------------------------------------|------------------------------------------------------------------|------------|
 | Category | URI | Rejected on write with invalid request | 4.5 |
 | Content profile | URI | Rejected on write with invalid request; an entry already held is preserved and returned as stored | 4.2 |
+| Directive action | URI | Read from the directive's `text`; never treated as a permission | 6.4 |
 | Entry member not defined by this specification | Member name of the definer's choosing | Preserved and not interpreted, except the closed policy subtree and reserved retired fields | 4.2, 4.2.6 |
 | Evidence type | URI | Preserved and not interpreted; never raises assurance | 4.2.2 |
 | Grant restriction (`narrowedTo` key) | URI | Rejected at issuance; a provider that cannot enforce it treats the detail as reaching no entry (fails closed) | 6.1.5.1 |
