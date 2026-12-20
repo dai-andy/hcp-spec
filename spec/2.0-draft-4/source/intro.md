@@ -105,14 +105,14 @@ In a typical read, the person's assistant asks for a grant; the Authorization Se
 
 ## I6 What HCP Covers
 
-Δ CHANGED (v2-draft-4) --- Guides run to G6 (#74, #83).
+Δ CHANGED (v2-draft-4) --- Guides run to G6 (#74, #83). Another authenticated channel may serve any client, under conditions (#101).
 
 HCP defines:
 
 - An actor and provenance model: who takes part, what each party is accountable for, and how an entry records who asserted it, which client submitted it, and under which grant (3)
 - A data model for personal context: an entry that keeps apart what is said, who asserted it, how HCP classifies it, the evidence behind it, and its record and lifecycle. What is said may be a statement in natural language, or a Verifiable Credential for an institutional claim (4, 11, 14)
 - Operations with specified semantics on two planes: context operations for applications acting under a grant, and governance operations reserved to the person (5)
-- An authorization model based on revocable grants scoped to categories and to purposes the person approved, temporary by default, obtained through OAuth 2.0 or, for an implementation's own applications, another authenticated channel; and standing rules the person sets once for every grant (6, 12, 13)
+- An authorization model based on revocable grants scoped to categories and to purposes the person approved, temporary by default, obtained through OAuth 2.0 or, under conditions, another authenticated channel; and standing rules the person sets once for every grant (6, 12, 13)
 - Disclosure and minimization rules, including how long a disclosed copy may be used, and an audit log the person can inspect (7, 8)
 - Two bindings: HTTP, for server-to-server integration and the person's own management, and MCP, for agent-native access (9, 10)
 - Profiles that add stricter rules for a domain (health, education), a security posture, a type of evidence, or authority held by someone other than the person (11--17)

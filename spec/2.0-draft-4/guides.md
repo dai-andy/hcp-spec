@@ -418,7 +418,7 @@ Each party is named by a verifiable identifier, usually a DID. Every request car
 
 **Where the token goes.** A client sends a token only to the provider identifier it obtained when the person connected it to the provider. The provider does not log the token, and where it keeps a request document as evidence, it replaces the token with its digest.
 
-**Obtaining a grant.** How a grant is obtained is defined by the authorization profiles, not by Core ([6.1.2](specification.md#612-how-grants-are-obtained)). The family's grant request task is meant as an authenticated channel in the sense of 6.1.6, which HCP has not yet settled ([G6.12](#g612-points-not-yet-settled)): the Authorizing Principal approves through their Management Client, the separate election of persistence ([6.1.4](specification.md#614-grant-distinction-temporary-vs-persistent)) is a task of its own, and the approval is recorded as `grant.issued` with its modality. Which authorization profile and package such a provider can claim is outside this guide ([G6.10](#g610-discovery-and-conformance)).
+**Obtaining a grant.** How a grant is obtained is defined by the authorization profiles, not by Core ([6.1.2](specification.md#612-how-grants-are-obtained)). The family's grant request task is an authenticated channel in the sense of 6.1.6. A First-Party provider may use it as its channel ([12.2](specification.md#122-requirements)), and a provider claiming the OAuth Interop Profile may offer it beside 13.3 to any client, under 13.7. In it, the Authorizing Principal approves through their Management Client, the separate election of persistence ([6.1.4](specification.md#614-grant-distinction-temporary-vs-persistent)) is a task of its own, and the approval is recorded as `grant.issued` with its modality. Which authorization profile and package such a provider can claim is outside this guide ([G6.10](#g610-discovery-and-conformance)).
 
 ## G6.5 Correlation
 
@@ -503,9 +503,7 @@ Only the framing changes. The grant model ([6.1](specification.md#61-grant-model
 
 ## G6.12 Points Not Yet Settled
 
-Where this guide describes a rule of the task family that HCP has not yet decided, the family has taken an assumption of its own and marked it as pending. The point is open in this specification's issue tracker:
-
-- Whether the family's grant request task is an authenticated channel under 6.1.6, and may serve as a First-Party provider's channel ([G6.4](#g64-parties-and-authentication); #101).
+Where this guide describes a rule of the task family that HCP had not decided, the family took an assumption of its own and marked it as pending. Those this guide relies on are settled in this draft: binding a token to the client it was issued to ([9.3](specification.md#93-general-requirements)), and the grant request task as a channel ([12.2](specification.md#122-requirements), [13.7](specification.md#137-requests-decided-through-the-provider)). The family's other questions for HCP's editors are open in this specification's issue tracker (#89).
 
 An answer that differs from the family's assumption changes the task specifications, and this guide with them.
 
