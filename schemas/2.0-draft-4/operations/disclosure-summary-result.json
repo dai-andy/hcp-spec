@@ -27,11 +27,20 @@
                     "revoked",
                     "expired"
                   ]
+                },
+                "notification": {
+                  "enum": [
+                    "pending",
+                    "delivered",
+                    "abandoned",
+                    "none"
+                  ]
                 }
               },
               "required": [
                 "grantId",
-                "status"
+                "status",
+                "notification"
               ]
             }
           },
@@ -74,13 +83,6 @@
               }
             ]
           },
-          "notification": {
-            "enum": [
-              "delivered",
-              "abandoned",
-              "none"
-            ]
-          },
           "legalRetention": {
             "$ref": "../common.json#/$defs/legalRetention"
           }
@@ -94,10 +96,20 @@
           "retrievals",
           "firstAt",
           "lastAt",
-          "usableUntil",
-          "notification"
+          "usableUntil"
         ]
       }
+    },
+    "nextCursor": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

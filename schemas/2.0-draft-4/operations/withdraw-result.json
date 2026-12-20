@@ -17,7 +17,8 @@
           "const": "deleted"
         },
         "hardDeleted": {
-          "type": "boolean"
+          "const": false,
+          "description": "On a withdrawal, false; absent means false (5.2.5)."
         },
         "timestamp": {
           "type": "string",

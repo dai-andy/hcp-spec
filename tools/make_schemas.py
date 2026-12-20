@@ -48,7 +48,7 @@ common_defs = {
     'urnUuid': {'type': 'string', 'pattern': '^urn:uuid:[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$',
                 'description': 'A urn:uuid: identifier. Any RFC 4122 version (4.2).'},
     'category': {'type': 'string', 'description': 'A registered category slug, or a custom category: an absolute URI (4.5).',
-                 'anyOf': [{'pattern': '^[a-z][a-z0-9_]*$'}, {'format': 'uri', 'pattern': '^[A-Za-z][A-Za-z0-9+.-]*:'}]},
+                 'anyOf': [{'pattern': '^[a-z][a-z0-9_]*$'}, {'format': 'uri', 'pattern': '^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$' if D4 else '^[A-Za-z][A-Za-z0-9+.-]*:'}]},
     'purposeCode': {'type': 'string', 'format': 'uri', 'pattern': '^[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$', 'description': 'A purpose code: an absolute URI (6.1.5.2).'},
     'purpose': obj({'code': c('purposeCode'), 'description': {'type': 'string', 'minLength': 1}}, ['code', 'description'],
                    description='A purpose with a description the person can read (6.1.5.2).'),
@@ -60,7 +60,7 @@ common_defs = {
     'role': {'enum': ['management-client', 'context-client', 'authorization-service', 'hcp-provider'], 'description': '3.9'},
     'action': {'enum': ['read', 'write'], 'description': '6.1.5'},
     'named': obj({'id': S, 'name': S}, ['id', 'name']),
-    'clientDescription': obj({'id': S, 'name': S, 'operator': c('named')}, ['id', 'name', 'operator'],
+    'clientDescription': obj({'id': S, 'name': {'type': 'string', 'minLength': 1} if D4 else S, 'operator': c('named')}, ['id', 'name', 'operator'],
                              description='An HCP Client and its Client Operator, as recorded (3.5, 3.2.8).'),
     'legalRetention': obj({'record': S, 'obligation': S, 'period': S}, ['record', 'obligation', 'period'],
                           description='A record the client keeps under a declared legal obligation (6.2.5).'),
@@ -229,7 +229,7 @@ schema('delegation', 'HCP delegation', 'One person\'s authority to act as Author
                      ['method', 'description', 'establishedBy', 'establishedAt'],
                      allOf=[{'if': {'properties': {'method': {'const': 'evidence'}}}, 'then': {'properties': {'evidence': {'minItems': 1}}, 'required': ['evidence']}}]
                            + ([{'if': {'properties': {'method': {'const': 'delegated'}}}, 'then': {'required': ['parent']}, 'else': {'not': {'required': ['parent']}}}] if D3 else [])),
-        'scope': obj({'categories': arr(c('category'), minItems=1), 'actions': arr(c('action'), minItems=1, uniqueItems=True)}, ['categories', 'actions']),
+        'scope': obj({'categories': arr(c('category'), minItems=1, **({'uniqueItems': True} if D4 else {})), 'actions': arr(c('action'), minItems=1, uniqueItems=True)}, ['categories', 'actions']),
         'term': obj({'endsAt': nullable(DT), 'atMajority': {'type': 'boolean'}}, ['endsAt', 'atMajority']),
         'ended': obj({'at': DT, 'reason': {'enum': ['majority', 'expiry', 'basis-ended', 'relinquished', 'ended-by-subject'] + (['parent-ended', 'ended-by-delegate'] if D3 else [])}}, ['at', 'reason']),
         **({'mayDelegate': {'type': 'boolean', 'default': False}} if D3 else {})},
@@ -556,6 +556,58 @@ if D4:
     audit['$defs'] = {'storedEvent': stored_event, 'delegateSummary': delegate_summary,
                       'formerDelegateSummary': former_summary}
     audit['anyOf'] = [{'$ref': '#/$defs/' + name} for name in audit['$defs']]
+
+# Draft 4 F1 schema fixes. Each states in the schema a limit the text already sets.
+if D4:
+    # #8: the read-audit window (8.4) and the Health Context Profile's status interval (16.2).
+    discovery = schemas['discovery']
+    discovery['properties']['audit_durability']['properties']['bounded']['properties']['context.read']['maximum'] = 10000
+    discovery['allOf'].append({'if': {'properties': {'conformsTo': {'contains': {'const': 'https://hcp.example/spec/profiles/health-context/2.0'}}}},
+                               'then': {'properties': {'credential_status_interval': {'maximum': 3600}}}})
+    # #13: a sub-delegate cannot delegate further (17.10); an absent mayDelegate means false (17.2).
+    schemas['delegation'].setdefault('allOf', []).append({
+        'if': {'properties': {'basis': {'properties': {'method': {'const': 'delegated'}}, 'required': ['method']}}, 'required': ['basis']},
+        'then': {'properties': {'mayDelegate': {'const': False}}}})
+    # #16: a proposal carried on revise has the shape it has on create (4.7.4). basis is already defined above.
+    create_rel = schemas['operations/create-request']['properties']['record']['properties']['relationships']['items']['properties']
+    revise_rel = schemas['operations/revise-request']['properties']['record']['properties']['relationships']['items']['properties']
+    revise_rel['proposal'] = copy.deepcopy(create_rel['proposal'])
+
+# Draft 4 batch 2: audit log, disclosure summary and result shapes (#35, #43, #59, #60, #61, #62).
+if D4:
+    nullable_cursor = nullable({'type': 'string', 'minLength': 1})
+    # #61: the request a grant answered (6.1.5).
+    schemas['grant']['properties']['requestId'] = {'type': 'string', 'minLength': 1,
+        'description': 'The identifier of the request the grant answered, where that request carried one (6.1.5).'}
+    # #60: read own grant carries its directives; hard deletion has its own result; withdrawal's hardDeleted is false.
+    op('read-own-grant-result', 'Read own grant result', '5.2.6, 9.4.6',
+       obj({'grant': r('grant'), 'directives': arr(r('directive'))}, ['grant', 'directives']))
+    schemas['operations/withdraw-result']['anyOf'][0]['properties']['hardDeleted'] = {
+        'const': False, 'description': 'On a withdrawal, false; absent means false (5.2.5).'}
+    op('hard-delete-result', 'Hard delete result', '5.4.2, 9.4.5',
+       obj({'entryId': rc('urnUuid'), 'hardDeleted': {'const': True}, 'timestamp': TS, 'status': False},
+           ['entryId', 'hardDeleted', 'timestamp']))
+    # #43: the notice outcome for each grant; no client-level outcome.
+    summary = schemas['operations/disclosure-summary-result']['properties']['clients']['items']
+    grant_item = summary['properties']['grants']['items']
+    grant_item['properties']['notification'] = {'enum': ['pending', 'delivered', 'abandoned', 'none']}
+    grant_item['required'].append('notification')
+    del summary['properties']['notification']
+    summary['required'].remove('notification')
+    # #43: each disclosed item records the categories at disclosure (8.2). Optional, for history recorded earlier.
+    stored = schemas['audit-event']['$defs']['storedEvent']
+    stored['properties']['disclosed']['items']['properties']['categories'] = arr(c('category'), minItems=1)
+    # #61, #35: list results.
+    op('audit-read-result', 'Audit log read result', '8.3, 9.4.7, 9.5',
+       obj({'events': arr(r('audit-event')), 'nextCursor': nullable_cursor}, ['events']))
+    op('grants-list-result', 'Grant list result', '6.1.5, 9.4.6, 9.5',
+       obj({'grants': arr(r('grant')), 'nextCursor': nullable_cursor}, ['grants']))
+    schemas['operations/disclosure-summary-result']['properties']['nextCursor'] = nullable_cursor
+    # #62: an empty categories list in a query is invalid; export options are always written.
+    schemas['operations/query-request']['properties']['categories']['minItems'] = 1
+    ex_opts = schemas['export']['properties']['options']
+    ex_opts['required'] = ['excludeDeleted', 'includeVersions', 'includeAudit']
+    schemas['export']['required'].append('options')
 
 for name, s in schemas.items():
     p = os.path.join(OUT, name + '.json'); os.makedirs(os.path.dirname(p), exist_ok=True)

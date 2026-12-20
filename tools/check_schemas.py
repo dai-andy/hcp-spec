@@ -192,7 +192,11 @@ validate('operations/query-request', ex('9.4.1', 0), '9.4.1 query request')
 (template if is_template(ex('9.4.2')) else validate)('operations/get-entry-result', ex('9.4.2'), '9.4.2 get entry result')
 validate('disclosure', ex('9.4.2')['entry'], '9.4.2 disclosed entry')
 validate('operations/revise-request', ex('9.4.4'), '9.4.4 revise request')
-(template if is_template(ex('9.4.5', -1)) else validate)('operations/withdraw-result', ex('9.4.5', -1), '9.4.5 withdraw result')
+if D4:
+    validate('operations/withdraw-result', ex('9.4.5', 1), '9.4.5 withdraw result')
+    validate('operations/hard-delete-result', ex('9.4.5', -1), '9.4.5 hard-delete result')
+else:
+    (template if is_template(ex('9.4.5', -1)) else validate)('operations/withdraw-result', ex('9.4.5', -1), '9.4.5 withdraw result')
 imp = ex('9.4.11', 0)
 (template if imp.get('export') == {} else validate)('operations/import-request', imp, '9.4.11 import request')
 (template if is_template(ex('9.4.11', 1)) else validate)('operations/import-result', ex('9.4.11', 1), '9.4.11 import result')
@@ -291,8 +295,9 @@ if D4:
             check(not v.is_valid({k: val for k, val in request.items() if k != 'purpose'}),
                   binding + ' ' + operation + ' requires an explicit purpose')
     for sec, operation in [('9.4.3', 'create'), ('9.4.5', 'withdraw')]:
-        check(len(EX.get(sec, [])) == 2, sec + ' publishes concrete request and result examples')
-        if len(EX.get(sec, [])) == 2:
+        expected = 3 if sec == '9.4.5' else 2   # 9.4.5 also shows hard deletion (#60)
+        check(len(EX.get(sec, [])) == expected, sec + ' publishes concrete request and result examples')
+        if len(EX.get(sec, [])) == expected:
             validate('operations/' + operation + '-request', ex(sec), sec + ' explicit-purpose request')
 
     name = 'operations/completion-result'
@@ -327,10 +332,12 @@ if D4:
         check(not validator('operations/query-result').is_valid({**ex('9.4.1', 1), 'entries': [minimal]}) and
               not validator('operations/get-entry-result').is_valid({**ex('9.4.2'), 'entry': minimal}),
               'read entry unions do not admit completion in place of an entry')
-        validate('operations/withdraw-result', {
+        validate('operations/hard-delete-result', {
             'entryId': 'urn:uuid:7d1e4b2a-0c9f-4a61-8e3d-5b6a7c8d9e0f',
-            'status': 'deleted', 'hardDeleted': True, 'timestamp': '2026-10-27T15:40:00Z'},
+            'hardDeleted': True, 'timestamp': '2026-10-27T15:40:00Z'},
             'ordinary hard-delete result matches its schema')
+        check(not validator('operations/hard-delete-result').is_valid(minimal),
+              'hard deletion has no completion-only result')
         validate('operations/import-result', {'outcomes': [], 'dryRun': True},
                  'ordinary empty dry-run import remains valid')
         check(not validator(name).is_valid({**minimal, 'dryRun': True}),
@@ -656,6 +663,7 @@ if D4:
     exported = {'@context': ['https://hcp.example/contexts/v2'], 'type': 'ContextExport',
                 'schema': 'https://hcp.example/spec/export/2.0', 'subject': sample['subject'],
                 'exportedBy': 'https://provider.example', 'exportedAt': '2026-12-01T00:00:00Z',
+                'options': {'excludeDeleted': False, 'includeVersions': True, 'includeAudit': False},
                 'entries': [sample], 'versions': [sample], 'rules': []}
     validate('export', exported, 'export carries actual current and historical policy rules')
     masked_export = copy.deepcopy(exported)
@@ -745,6 +753,91 @@ if D4:
     events = set(re.findall(r'^\| `([^`]+)` \|', audit_section, re.M))
     inventory = schemas[sid('audit-event')]['$comment'].split('eventType values: ', 1)[1].split(' (8.1)', 1)[0]
     check(events == set(inventory.split(', ')), 'published audit-event inventory matches the schema inventory')
+
+# Draft 4 F1 regressions (#8, #13, #16): schema limits the text already sets.
+if D4:
+    v = validator('discovery')
+    d = {'hcp_version': '2.0-draft-4', 'provider': 'https://provider.example',
+         'provider_operator': {'id': 'https://provider.example/operator', 'name': 'Provider'},
+         'conformsTo': ['https://hcp.example/spec/core/2.0', 'https://hcp.example/spec/bindings/mcp/2.0',
+                        'https://hcp.example/spec/profiles/vc-evidence/2.0', 'https://hcp.example/spec/profiles/general-context/2.0',
+                        'https://hcp.example/spec/profiles/first-party-authorization/2.0'],
+         'bindings': ['mcp'], 'mcp_endpoint': 'https://provider.example/mcp', 'jwks_uri': 'https://provider.example/jwks',
+         'supported_categories': [{'id': 'general_preferences', 'name': 'General preferences', 'description': 'Preferences',
+                                   'sensitivity': 'low', 'registry': '2'}],
+         'category_registry': '2', 'accepts_entry_schemas': [schemas[sid('entry')]['properties']['schema']['const']],
+         'minimization_method': 'semantic', 'audit_durability': {'default': 'synchronous'}, 'audit_integrity': 'append-only',
+         'storage_encryption': 'server', 'vc_securing': {'issues': [], 'verifies': ['eddsa-rdfc-2022']},
+         'credential_status_interval': 86400}
+    check(v.is_valid(d), 'synthetic discovery fixture is valid (#8) ' + '; '.join(e.message[:80] for e in v.iter_errors(d)))
+    d['audit_durability']['bounded'] = {'context.read': 10000}
+    check(v.is_valid(d), 'discovery accepts a 10,000 ms read-audit window (#8)')
+    d['audit_durability']['bounded'] = {'context.read': 10001}
+    check(not v.is_valid(d), 'discovery rejects a 10,001 ms read-audit window (#8)')
+    d['audit_durability'].pop('bounded')
+    health = 'https://hcp.example/spec/profiles/health-context/2.0'
+    d['conformsTo'] = [u for u in d['conformsTo'] if u != health]
+    for seconds, ok in ((86400, True), (86401, False)):
+        d['credential_status_interval'] = seconds
+        check(v.is_valid(d) == ok, f'discovery {"accepts" if ok else "rejects"} a {seconds} s status interval without Health (#8)')
+    d['conformsTo'].append(health)
+    for seconds, ok in ((3600, True), (3601, False), (86400, False)):
+        d['credential_status_interval'] = seconds
+        check(v.is_valid(d) == ok, f'discovery {"accepts" if ok else "rejects"} a {seconds} s status interval under Health (#8)')
+    v = validator('delegation')
+    base = {'delegationId': 'urn:uuid:00000000-0000-4000-8000-000000000001', 'subject': {'id': 'subject-1'},
+            'delegate': {'id': 'delegate-1', 'name': 'Example Delegate'}, 'relationship': 'caregiver',
+            'basis': {'method': 'delegated', 'description': 'Appointed by the parent delegate',
+                      'parent': 'urn:uuid:00000000-0000-4000-8000-000000000002',
+                      'establishedBy': 'https://authorization.example', 'establishedAt': '2026-11-08T00:00:00Z'},
+            'scope': {'categories': ['general_preferences'], 'actions': ['read']},
+            'term': {'endsAt': '2026-11-09T00:00:00Z', 'atMajority': False}}
+    for method, may, ok in (('delegated', True, False), ('delegated', False, True), ('delegated', None, True), ('appointed', True, True)):
+        x = copy.deepcopy(base); x['basis']['method'] = method
+        if method == 'appointed': del x['basis']['parent']
+        if may is not None: x['mayDelegate'] = may
+        check(v.is_valid(x) == ok, f'delegation {method}, mayDelegate={may}: {"accepted" if ok else "rejected"} (#13)')
+    v = validator('operations/revise-request')
+    revise = {'ref': 'r_related', 'expectedVersion': 1, 'purpose': 'https://purposes.example/trip-planning',
+              'content': {'profile': 'https://hcp.example/spec/profiles/general-context/2.0', 'value': 'Prefers concise explanations'},
+              'reason': 'Update the preference', 'record': {'relationships': [{'type': 'contradicts', 'target': 'r_other'}]}}
+    for label, proposal, ok in (('scalar', 'invalid', False), ('incomplete', {'act': 'accept'}, False),
+                                ('complete', {'act': 'accept', 'entry': 'r_other', 'rationale': 'Matches the current preference', 'weighed': ['recency']}, True)):
+        x = copy.deepcopy(revise); x['record']['relationships'][0]['proposal'] = proposal
+        check(v.is_valid(x) == ok, f'revise {"accepts" if ok else "rejects"} a {label} proposal (#16)')
+    for label, basis, ok in (('scalar', 'invalid', False), ('scalar drawnFrom', {'drawnFrom': 42}, False), ('valid', {'drawnFrom': ['conversation']}, True)):
+        x = copy.deepcopy(revise); x['assertion'] = {'basis': basis}
+        check(v.is_valid(x) == ok, f'revise {"accepts" if ok else "rejects"} a {label} basis (#16)')
+
+# Draft 4 batch 2 (#43, #59, #60, #61, #62): result shapes the text now names.
+if D4:
+    stamp = '2026-11-02T09:12:00Z'; entry_id = 'urn:uuid:7d1e4b2a-0c9f-4a61-8e3d-5b6a7c8d9e0f'
+    v = validator('operations/hard-delete-result')
+    check(not v.is_valid({'entryId': entry_id, 'hardDeleted': False, 'timestamp': stamp}), 'hard-delete result requires hardDeleted true (#60)')
+    check(not v.is_valid({'entryId': entry_id, 'hardDeleted': True, 'timestamp': stamp, 'status': 'deleted'}), 'hard-delete result carries no status (#60)')
+    v = validator('operations/withdraw-result')
+    withdrawn = {'entryId': entry_id, 'status': 'deleted', 'timestamp': stamp}
+    check(v.is_valid(withdrawn), 'withdraw result without hardDeleted is valid; absent means false (#60)')
+    check(not v.is_valid({**withdrawn, 'hardDeleted': True}), 'withdraw result rejects hardDeleted true (#60)')
+    v = validator('operations/read-own-grant-result')
+    check(not v.is_valid({'grant': {}}), 'read-own-grant result requires directives (#60)')
+    v = validator('operations/query-request')
+    query = {'query': 'Travel preferences', 'purpose': 'https://purposes.example/trip-planning'}
+    check(v.is_valid(query) and not v.is_valid({**query, 'categories': []}), 'query omits categories, or names at least one (#62)')
+    export_schema = schemas[sid('export')]
+    check('options' in export_schema['required'] and 'options' not in schemas[sid('import-document')].get('required', []),
+          'an export always carries options; import still accepts an export without them (#62)')
+    v = validator('operations/audit-read-result')
+    check(v.is_valid({'events': [], 'nextCursor': None}) and not v.is_valid({'events': [], 'nextCursor': ''}),
+          'audit read result: events, and a non-empty or null nextCursor (#35, #61)')
+    v = validator('operations/disclosure-summary-result')
+    client = {'client': {'id': 'https://client.example', 'name': 'Example Travel', 'operator': {'id': 'https://operator.example', 'name': 'Example Travel Ltd'}},
+              'grants': [{'grantId': 'urn:uuid:00000000-0000-4000-8000-0000000000a1', 'status': 'revoked', 'notification': 'pending'}],
+              'categories': [], 'purposes': [], 'entries': 0, 'retrievals': 1,
+              'firstAt': stamp, 'lastAt': stamp, 'usableUntil': None}
+    check(v.is_valid({'clients': [client]}), 'disclosure summary: an empty query with a pending notice for its grant (#43)')
+    bad = copy.deepcopy(client); del bad['grants'][0]['notification']
+    check(not v.is_valid({'clients': [bad]}), 'disclosure summary: each grant carries its notice outcome (#43)')
 
 print('\nFindings (template comparisons):' if findings else '\nNo template findings.')
 for f in findings: print('  - ' + f)

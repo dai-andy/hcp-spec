@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hcp.example/schemas/2.0-draft-4/operations/grants-list-result.json",
+  "title": "Grant list result",
+  "description": "Grant list result. Defined in 6.1.5, 9.4.6, 9.5 of the HCP v2 specification (2.0-draft-4); where this schema and the text differ, the text governs.",
+  "type": "object",
+  "properties": {
+    "grants": {
+      "type": "array",
+      "items": {
+        "$ref": "../grant.json"
+      }
+    },
+    "nextCursor": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "grants"
+  ]
+}

@@ -147,7 +147,8 @@
           "items": {
             "$ref": "common.json#/$defs/category"
           },
-          "minItems": 1
+          "minItems": 1,
+          "uniqueItems": true
         },
         "actions": {
           "type": "array",
@@ -223,5 +224,33 @@
     "basis",
     "scope",
     "term"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "properties": {
+              "method": {
+                "const": "delegated"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          }
+        },
+        "required": [
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "mayDelegate": {
+            "const": false
+          }
+        }
+      }
+    }
   ]
 }

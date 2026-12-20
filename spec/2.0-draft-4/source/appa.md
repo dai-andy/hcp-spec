@@ -56,7 +56,7 @@ No vocabulary is registered for `classification.dimension` (4.2), `record.metada
 
 ## A.2 Published Artifacts
 
-Δ CHANGED (v2-draft-4) --- Draft 4 schema identifiers and completion-only results; policy operations, import envelopes and the distinct stored-event validation target (#49, #38).
+Δ CHANGED (v2-draft-4) --- Draft 4 schema identifiers and completion-only results; policy operations, import envelopes and the distinct stored-event validation target (#49, #38). Results of hard deletion, reading the audit log and listing grants (#60, #61).
 
 Identifiers use the placeholder namespace (1.7). Dates are given in each draft's memo, not here.
 
@@ -69,7 +69,7 @@ Identifiers use the placeholder namespace (1.7). Dates are given in each draft's
 | JSON-LD context | https://hcp.example/contexts/v2 | The `@context` of every entry (4.2) | Not a processing requirement (4.1.1) |
 | Conformance identifiers | https://hcp.example/spec/... | Conformance claims (18.1) | Compared as exact strings; need not resolve (1.7) |
 
-**Core schemas.** Schemas for the applicable requests and results of query, get entry, create, revise, withdraw, reading one's own grant, reporting onward sharing, and issuer policy read/update (5.2), and of principal policy read/update, import, the disclosure summary, and the delegations list (5.4.3, 5.4.4, 8.6, 9.4.13), plus the entry (4.2, 11, 14), the export and import envelope (5.4.1, 5.4.3), the policy rule view (5.2.9), the disclosure (7.4), the grant (6.1.5), the delegation (17.2), the standing rule (6.3), the directive (6.4), the minimization report (7.5), and the Core error (5.5), with HTTP problem details (9.7). Schemas are written in JSON Schema 2020-12, under a base that names the draft. They are open unless explicitly closed: they admit members this specification does not define, which an HCP Provider preserves (A.3). Where a schema and the text of this specification differ, the text governs.
+**Core schemas.** Schemas for the applicable requests and results of query, get entry, create, revise, withdraw, reading one's own grant, reporting onward sharing, and issuer policy read/update (5.2), and of principal policy read/update, import, hard deletion, reading the audit log, listing grants, the disclosure summary, and the delegations list (5.4.2, 5.4.3, 5.4.4, 8.3, 8.6, 9.4.6, 9.4.7, 9.4.13), plus the entry (4.2, 11, 14), the export and import envelope (5.4.1, 5.4.3), the policy rule view (5.2.9), the disclosure (7.4), the grant (6.1.5), the delegation (17.2), the standing rule (6.3), the directive (6.4), the minimization report (7.5), and the Core error (5.5), with HTTP problem details (9.7). Schemas are written in JSON Schema 2020-12, under a base that names the draft. They are open unless explicitly closed: they admit members this specification does not define, which an HCP Provider preserves (A.3). Where a schema and the text of this specification differ, the text governs.
 
 The completion-only result (5.6, 9.6) is published as `operations/completion-result.json` and referenced by the create, revise, withdraw, issuer policy update and import result schemas. Unlike an ordinary extensible entry, it permits exactly its two fixed members. A result schema alone cannot prove that the operation committed, that the caller is authorized, or that the request permits this alternative: a dry-run import, hard deletion and principal policy update do not. Providers must enforce those operation and release rules separately.
 
@@ -141,7 +141,7 @@ The amendment adds Core schemas for issuer/principal policy read and update requ
 
 ## A.3 Extension Points
 
-Δ CHANGED (v2-draft-4) --- Policy-specific exceptions to extension preservation (#38).
+Δ CHANGED (v2-draft-4) --- Policy-specific exceptions to extension preservation (#38). A row for directive actions, which 6.4 cites (#52).
 
 The closed `usePolicy` subtree and retired HCP purpose fields are exceptions to extension preservation (4.2.6). Unknown policy members and retired write fields MUST be rejected, never preserved uninterpreted. MCP rejects retired write aliases even if descriptors omit them. Distinct entry-schema and protocol identifiers plus client checks prevent silent policy loss (9.3, 10.2).
 
@@ -151,6 +151,7 @@ A custom value at any extension point below MUST be an absolute URI under a doma
 |------------------------------|------------------------------------|------------------------------------------------------------------|------------|
 | Category | URI | Rejected on write with invalid request | 4.5 |
 | Content profile | URI | Rejected on write with invalid request; an entry already held is preserved and returned as stored | 4.2 |
+| Directive action | URI | Read from the directive's `text`; never treated as a permission | 6.4 |
 | Entry member not defined by this specification | Member name of the definer's choosing | Preserved and not interpreted, except the closed policy subtree and reserved retired fields | 4.2, 4.2.6 |
 | Evidence type | URI | Preserved and not interpreted; never raises assurance | 4.2.2 |
 | Grant restriction (`narrowedTo` key) | URI | Rejected at issuance; a provider that cannot enforce it treats the detail as reaching no entry (fails closed) | 6.1.5.1 |
