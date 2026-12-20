@@ -127,6 +127,11 @@
         "revoked",
         "expired"
       ]
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identifier of the request the grant answered, where that request carried one (6.1.5)."
     }
   },
   "required": [

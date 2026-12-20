@@ -47,7 +47,12 @@
         "includeAudit": {
           "type": "boolean"
         }
-      }
+      },
+      "required": [
+        "excludeDeleted",
+        "includeVersions",
+        "includeAudit"
+      ]
     },
     "entries": {
       "type": "array",
@@ -94,6 +99,7 @@
     "exportedBy",
     "exportedAt",
     "entries",
-    "rules"
+    "rules",
+    "options"
   ]
 }

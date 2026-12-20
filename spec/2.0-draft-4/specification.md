@@ -683,6 +683,8 @@ Conformance requires no JSON-LD processing.
 
 A credential in `evidence` may be secured with a mechanism that requires canonicalization ([14](#14-vc-evidence-profile)). That requirement is confined to the credential.
 
+**Absent, null and empty.** An optional member that is absent means the same as that member present with the value null, unless the text gives its absence a meaning of its own. A writer MAY carry such a member as null or leave it out, and a reader treats the two alike. An empty list is not an absent one: where the text says what an omitted list means, an empty list does not take that meaning ([5.2.1](#521-query)).
+
 ## 4.2 Entry
 
 Every HCP entry is a JSON document conforming to the following structure. It has one form ([4.3](#43-one-form-and-conversion-from-v1)).
@@ -1325,7 +1327,7 @@ No operations on stored entries other than the context operations are available 
 | Request field | Required | Description |
 |------------------|-------------|------------------------------------------------------------------|
 | `query` | Yes | Natural language query describing the context or task |
-| `categories` | No | Categories to query. An entry matches where any of its categories is among them. Omitted means every category the grant can read for the purpose named. |
+| `categories` | No | Categories to query. An entry matches where any of its categories is among them. Omitted means every category the grant can read for the purpose named. An empty list is invalid request ([4.1.1](#411-processing-requirements)). |
 | `purpose` | Yes | A purpose code: one the grant approved for the categories queried ([6.1.5.2](#6152-purposes)) |
 | `purposeDescription` | No | Plain language statement of the task. Recorded in the audit log. |
 | `maxEntries` | No | Maximum entries to return. Default 5; subject to the ceiling in 7.2. |
@@ -1336,7 +1338,7 @@ No operations on stored entries other than the context operations are available 
 | `retrievalId` | `urn:uuid:` identifier of this retrieval, recorded in the audit event |
 | `minimization` | The minimization report ([7.5](#75-reporting)) |
 | `categoriesSearched` | The categories searched: those named in the request, or, where it named none, every category the grant can read for the purpose named |
-| `directives` | The directives that apply, where the requester is a Context Client ([6.4](#64-directives)) |
+| `directives` | The directives that apply, where the requester is a Context Client ([6.4](#64-directives)); absent for any other requester |
 | `timestamp` | Date-time of the response |
 
 A query naming any category outside the grant's scopes, or a purpose the grant did not approve for those categories, MUST fail with not authorized ([5.5](#55-errors)). Query results are not paginated ([7.2](#72-quantity-bound)). Both bindings return `categoriesSearched`.
@@ -1357,7 +1359,7 @@ Retrieves a single entry. A Context Client names it by the `ref` it was disclose
 | `entry` | The entry: a disclosure where the requester is a Context Client ([7.4](#74-disclosures-to-context-clients)) |
 | `retrievalId` | `urn:uuid:` identifier of this retrieval |
 | `minimization` | The minimization report ([7.5](#75-reporting)) |
-| `directives` | The directives that apply, where the requester is a Context Client ([6.4](#64-directives)) |
+| `directives` | The directives that apply, where the requester is a Context Client ([6.4](#64-directives)); absent for any other requester |
 | `timestamp` | Date-time of the response |
 
 Requirements:
@@ -1435,7 +1437,7 @@ Where `expectedVersion` is not the entry's current `record.version`, the revisio
 
 Result: the revised entry, with `record.version` incremented by 1, as a disclosure where the requester is a Context Client ([7.4](#74-disclosures-to-context-clients)), or the completion-only result ([5.6](#56-completion-and-response-disclosure)). The entry's `id`, and its `ref` under the grant, are unchanged by a revision.
 
-A Context Client MUST NOT revise an entry whose current version the Context Subject has rejected ([3.8](#38-confirmation)).
+A Context Client MUST NOT revise an entry whose current version the Context Subject has rejected ([3.8](#38-confirmation)). Such a revision fails with not authorized ([5.5](#55-errors)) and changes nothing.
 
 ### 5.2.5 Withdraw
 
@@ -1449,11 +1451,11 @@ Withdraw MUST satisfy the all-current-category write and separate purpose-policy
 
 Withdrawal does not change use-policy rules. `narrowPurposes`, `issuerPurposes`, caller-supplied `usePolicy`, and retired purpose fields ([4.2.6](#426-use-policy-and-permitted-purposes)) are invalid request, not ignored inputs.
 
-Result: the `ref` or `entryId` named, `status` (`deleted`), and `timestamp`, or the completion-only result ([5.6](#56-completion-and-response-disclosure)).
+Result: the `ref` or `entryId` named, `status` (`deleted`), and `timestamp`, or the completion-only result ([5.6](#56-completion-and-response-disclosure)). It MAY also carry `hardDeleted`, which on a withdrawal is false; its absence means false ([5.4.2](#542-hard-deletion)).
 
 ### 5.2.6 Read Own Grant
 
-An HCP Client MAY read the grant under which it acts ([6.1.5](#615-grant-representation)). It receives that grant only, with the directives that apply to it ([6.4](#64-directives)). Where the grant is narrowed to particular entries ([6.1.5.1](#6151-narrowed-grants)), a Context Client receives their `ref`s, never their `id`s. Reading it discloses nothing the client was not already told at authorization time, and no audit event is required.
+An HCP Client MAY read the grant under which it acts ([6.1.5](#615-grant-representation)). It receives that grant only, with the directives that apply to it ([6.4](#64-directives)). The result has two members: `grant`, the grant object ([6.1.5](#615-grant-representation)), and `directives`, the directives that apply to it, an empty list where none applies. Where the grant is narrowed to particular entries ([6.1.5.1](#6151-narrowed-grants)), a Context Client receives their `ref`s, never their `id`s. Reading it discloses nothing the client was not already told at authorization time, and no audit event is required.
 
 ### 5.2.7 Relinquish Own Grant
 
@@ -1567,7 +1569,7 @@ The document has this form:
 |--------------|------------------------------------------------------------------|
 | `schema` | The export structure version, compared as an exact string ([1.7](#17-conformance-identifiers)) |
 | `subject`, `exportedBy`, `exportedAt` | The Context Subject, the exporting HCP Provider, and when the export was made |
-| `options` | The options requested, below |
+| `options` | The options requested, below: always present, with `excludeDeleted`, `includeVersions` and `includeAudit` each true or false, so that a reader can tell an option not requested from one that found nothing |
 | `entries` | The current version of each entry exported, in the form of 4.2 |
 | `versions` | Superseded versions, each in the form of 4.2. Present only where requested. |
 | `rules` | The Context Subject's standing rules ([6.3](#63-standing-rules)) |
@@ -1602,6 +1604,8 @@ Hard deletion reaches every copy of the entry's content that the HCP Provider ho
 - **The audit log.** Optional audit data that copies the entry's content is removed, and the free-text reasons given for revising or withdrawing it are replaced by a fixed marker. The facts of each event remain, and the redaction is itself recorded ([8.2](#82-log-entry-structure), [8.7](#87-integrity)).
 
 Hard deletion cannot reach copies already disclosed to HCP Clients. Their use is bounded as 7.6 and 6.2.2 set out.
+
+Result: the `entryId`, `hardDeleted` (true), and `timestamp`. It carries no `status`, because the entry is no longer held. Hard deletion has no completion-only result ([5.6](#56-completion-and-response-disclosure)).
 
 ### 5.4.3 Import
 
@@ -1660,11 +1664,11 @@ Core defines the following errors. Each has a code, which bindings carry: the HT
 | Error | Code | Condition |
 |-----------------------|------------------------|------------------------------------------------------------------|
 | invalid request | `malformed-request` | The request fails schema validation or a Core rule on its content |
-| unauthenticated | `invalid-token` | Missing, malformed, or expired authorization evidence, except a token accepted for a sharing report ([5.2.8](#528-report-onward-sharing)) |
+| unauthenticated | `invalid-token` | Missing, malformed, or expired authorization evidence, or evidence issued under a grant that has been revoked or has expired ([6.2.2](#622-revocation-propagation)), except a token accepted for a sharing report ([5.2.8](#528-report-onward-sharing)) |
 | not authorized | `scope-denied` | The request falls outside the caller's grant — its categories, actions, or purposes — the entry does not exist, or no historical retry result is permitted ([9.6](#96-idempotency)). The response MUST NOT disclose which. |
 | conflict | `idempotency-conflict` | A retried request does not match the original, where 9.6 permits disclosing the mismatch |
 | version conflict | `version-conflict` | The expected latest content version or targeted rule-change token is stale ([5.2.4](#524-revise), [5.2.9](#529-issuer-policy-access), [5.4](#54-governance-operations)); no current state is disclosed |
-| credential invalid | `credential-invalid` | A credential that is an entry's content fails verification: its proof, its securing mechanism, its verification method, or its status ([14.6](#146-ingest)). The detail names which, and does not reveal status-list internals. |
+| credential invalid | `credential-invalid` | A credential that is an entry's content fails verification: its proof, its securing mechanism, its verification method, or its status ([14.6](#146-ingest)). The detail names which, and does not reveal status-list internals. Where an entry carries several credentials and none passes ([16.2](#162-health-context-profile)), the detail names each, by its index in `evidence` ([4.2.2](#422-evidence)), with the check it failed. |
 | subject unavailable | `subject-unavailable` | Under end-to-end encrypted storage, the request needs the Context Subject's trust domain, which cannot be reached ([4.8](#48-encrypted-storage)). The HCP Client MAY retry later. |
 | rate limited | `rate-limited` | The caller has exceeded a rate limit. Revocation is never rate limited ([6.2.1](#621-revocation-by-the-authorizing-principal)). |
 | unsupported version | `unsupported-version` | The requested protocol version is not supported. The HCP Provider MUST NOT silently serve a different version. |
@@ -1811,7 +1815,8 @@ HCP defers to OAuth 2.0 for the authorization mechanism ([I9](introduction.md#i9
       "grantType": "temporary | persistent",
       "issuedAt": "{date-time}",
       "expiresAt": "{date-time | null}",
-      "status": "active | revoked | expired"
+      "status": "active | revoked | expired",
+      "requestId": "{request identifier | omitted}"
     }
 
 | Field | Notes |
@@ -1827,6 +1832,7 @@ HCP defers to OAuth 2.0 for the authorization mechanism ([I9](introduction.md#i9
 | `grantType` | Per 6.1.4. |
 | `expiresAt` | For temporary grants, the absolute expiry required by 6.1.4; MUST NOT be null. For persistent grants, null. |
 | `status` | `expired` is set on lapse of `expiresAt`; `revoked` on revocation by the Authorizing Principal ([6.2.1](#621-revocation-by-the-authorizing-principal)). |
+| `requestId` | The identifier of the request the grant answered, where that request carried one: for example a request the person decides later, through the provider ([6.1.6](#616-authorization-is-distinct-from-authentication), [13.7](#137-requests-decided-through-the-provider)). It lets a Management Client match an approval to the grant it produced. Absent otherwise. |
 
 `authorizingPrincipal` replaces v1's `grantor`. In Core the Authorizing Principal is the Context Subject ([3.3](#33-co-location-and-delegation)). `delegation` is present only for a grant a delegate authorized under the Delegated Authorization Profile ([17.4](#174-scope-and-grants-under-a-delegation)).
 
@@ -2282,6 +2288,7 @@ The audit log is append-only, inspectable by the Context Subject, and required f
           "entryId": "{urn:uuid}",
           "version": 2,
           "useUntil": "{date-time}",
+          "categories": ["{category}"],
           "provenance": true,
           "revealed": [ { "evidence": 0, "claims": ["{JSON Pointer}"] } ]
         }
@@ -2293,9 +2300,11 @@ The audit log is append-only, inspectable by the Context Subject, and required f
 
 For `context.created`, `context.revised`, `context.withdrawn`, `context.policyRead`, and issuer `context.restricted` events, `purpose` MUST be the purpose named in the operation request ([6.1.5.2](#6152-purposes)), even when the response contains only completion. Record it in that operation event; no additional event is required merely to record the purpose.
 
+`grantId` is the grant under which the operation was performed. For `grant.issued`, `grant.revoked`, `grant.expired`, `grant.narrowed` and `revocation.notified`, it is the grant the event concerns.
+
 For `conflict.detected`, `conflict.proposed`, and `conflict.resolved`, `entryId` identifies the conflicted entry and `relatedEntryId` identifies the authoritative entry ([4.7.1](#471-standing)). Where neither or both are authoritative, they identify the two entries. `relatedEntryId` is null for all other event types.
 
-`disclosed` is present on `context.read` and lists every entry disclosed by the retrieval: its stable `id`, the version disclosed, and the `useUntil` it was given ([7.6](#76-use-until)). `provenance` is true where the disclosure carried provenance ([7.4.1](#741-provenance-on-request)), and omitted otherwise. Where a credential was disclosed in derived form, `revealed` names the evidence item by its index and lists the claims revealed ([14.9](#149-selective-disclosure)); it is omitted otherwise. The log names entries by their `id`, not by the `ref` the client received, because the log is the Context Subject's ([8.3](#83-access-to-the-audit-log)). The query text is not recorded: it can be as sensitive as the content it asks for.
+`disclosed` is present on `context.read` and lists every entry disclosed by the retrieval: its stable `id`, the version disclosed, the `useUntil` it was given ([7.6](#76-use-until)), and `categories`, the categories the entry had when it was disclosed. It is also present on `context.created` and `context.revised` where the result disclosed the entry ([5.2.3](#523-create), [5.2.4](#524-revise)), rather than completion only ([5.6](#56-completion-and-response-disclosure)). Later recategorization does not change it. `provenance` is true where the disclosure carried provenance ([7.4.1](#741-provenance-on-request)), and omitted otherwise. Where a credential was disclosed in derived form, `revealed` names the evidence item by its index and lists the claims revealed ([14.9](#149-selective-disclosure)); it is omitted otherwise. The log names entries by their `id`, not by the `ref` the client received, because the log is the Context Subject's ([8.3](#83-access-to-the-audit-log)). The query text is not recorded: it can be as sensitive as the content it asks for.
 
 `data` replaces v1's free-text `detail`. Its members are fixed by event type, so that the log can be filtered, tested, and presented in any language. Where this specification says that an event records something in detail, it is recorded in `data`.
 
@@ -2314,7 +2323,7 @@ For `conflict.detected`, `conflict.proposed`, and `conflict.resolved`, `entryId`
 | `context.shared` | `recipient` (`domain`, `name`, `identifiedBy`, and `statement` where reported), `entries` (each `id`), `purpose`, `sharedAt` as the client reported it, `permitted` ([5.2.8](#528-report-onward-sharing)). The event's `timestamp` is when the provider received the report. |
 | `context.expired` | `version`; `validUntil`, the validity that passed ([8.1](#81-required-log-events)) |
 | `context.credentialStatus` | `evidence` (the item's index), `role`, `status` (`revoked`, `suspended`, or `valid`), and `entryStatus`, the entry's status after the change |
-| `grant.issued` | `access`, `grantType`, `expiresAt`, `modality`, `acr` ([6.1.4](#614-grant-distinction-temporary-vs-persistent), [6.1.6](#616-authorization-is-distinct-from-authentication)); `delegation`, where a delegate authorized it ([17.4](#174-scope-and-grants-under-a-delegation)) |
+| `grant.issued` | `access`, `grantType`, `expiresAt`, `modality`, `acr` ([6.1.4](#614-grant-distinction-temporary-vs-persistent), [6.1.6](#616-authorization-is-distinct-from-authentication)); `delegation`, where a delegate authorized it ([17.4](#174-scope-and-grants-under-a-delegation)); `requestId`, where the grant has one ([6.1.5](#615-grant-representation)) |
 | `grant.revoked` | none |
 | `grant.expired` | `reason`: `expiresAt` or `delegation-ended` ([17.6](#176-ending-a-delegation)); `expiredAt`, the time at which the grant expired ([8.1](#81-required-log-events)) |
 | `grant.narrowed` | `priorAccess` and `access`, the grant's details before and after; `reason`: `category-registry`, with `registry`, the version moved to ([4.5](#45-category-vocabulary)) |
@@ -2351,7 +2360,7 @@ For content writes, policy initialization/narrowing is part of the same durable 
 Reading the audit log is a governance operation ([5.4](#54-governance-operations)). The Authorizing Principal MUST be able to, through a Management Client or the person-facing capabilities required by 18:
 
 - View the full audit log
-- Filter by HCP Client, category, event type, and date range
+- Filter by HCP Client, category, event type, and date range ([9.4.7](#947-audit-log))
 - Export the audit log in JSON-LD format
 
 Context Clients MUST NOT have read access to the audit log. Under the Delegated Authorization Profile, the Context Subject reads the whole log, and a delegate or former delegate reads the part 17.7 sets out.
@@ -2390,17 +2399,18 @@ The HCP Provider MUST make available to the Authorizing Principal a summary of w
 | Member | Content |
 |------------------------|------------------------------------------------------------------|
 | `client` | Object: the client's `id` and `name`, and its `operator`, with `id` and `name` ([3.2.8](#328-client-operator-and-provider-operator)) |
-| `grants` | Array: the grants under which it received context, each with `grantId` and `status` |
-| `categories` | Array: the categories disclosed to it |
+| `grants` | Array: the grants under which it received context, each with `grantId`, `status`, and `notification`: the outcome of the revocation notice for that grant ([6.2.3](#623-revocation-notification), [6.2.4](#624-when-notification-fails)), `pending` while it is being retried, `delivered`, `abandoned`, or `none` where the grant is not revoked or no notice was due |
+| `categories` | Array: the categories disclosed to it, as recorded at each disclosure ([8.2](#82-log-entry-structure)), never as the entries are classified now. A category only searched is not disclosed. |
 | `purposes` | Array: the purpose codes declared for those disclosures ([6.1.5.2](#6152-purposes)) |
-| `entries` | Integer: how many distinct entries were disclosed |
-| `retrievals` | Integer: how many retrievals there were |
+| `entries` | Integer: how many distinct entries were disclosed, by reads and by write results that disclosed them ([8.2](#82-log-entry-structure)) |
+| `retrievals` | Integer: how many queries and get-entry requests there were, an empty result included. A write is not a retrieval. |
 | `firstAt`, `lastAt` | Date-time: the period over which they took place |
-| `usableUntil` | Date-time: the latest `useUntil` among the copies disclosed ([7.6](#76-use-until)), or, where a revocation notice was delivered, the time of delivery |
-| `notification` | `delivered`, `abandoned`, or `none`, for the most recent revocation ([6.2.4](#624-when-notification-fails)) |
+| `usableUntil` | Date-time or null: the latest time at which a copy disclosed to it is still usable, below. Null where no copy was disclosed. |
 | `legalRetention` | Object: `record`, `obligation` and `period`, as in the grant, where the client declared one ([6.1.5](#615-grant-representation), [6.2.5](#625-copies-kept-under-a-legal-obligation)) |
 
-The summary is computed from the audit log ([8.2](#82-log-entry-structure)) and MAY be filtered by client, category, and date range. It discloses nothing the log does not hold. It does not show what happens to context after it reaches a client, which the provider cannot see ([6.2.2](#622-revocation-propagation)).
+`usableUntil` is computed for each grant first: the latest `useUntil` among the copies disclosed under it ([7.6](#76-use-until)), or, where a revocation notice for that grant was delivered earlier, the time of delivery. The client's value is the latest of these across its grants. A notice for one grant never shortens the copies disclosed under another, and a notice delivered after a copy's `useUntil` does not extend it.
+
+The summary is computed from the audit log ([8.2](#82-log-entry-structure)) and MAY be filtered by client, category, and date range ([9.4.12](#9412-disclosure-summary)). A filter selects which disclosures are counted; it does not change what later happened to them, so a copy selected by date still ends at a later revocation notice for its grant. The summary discloses nothing the log does not hold. It does not show what happens to context after it reaches a client, which the provider cannot see ([6.2.2](#622-revocation-propagation)).
 
 ## 8.7 Integrity
 
@@ -2652,20 +2662,48 @@ Response (200):
       "timestamp": "2026-10-27T15:40:00Z"
     }
 
+Hard deletion of the same entry, later:
+
+**Request: Management Client → HCP Provider (HTTP)**
+
+    DELETE /v2/entries/urn:uuid:7d1e4b2a-0c9f-4a61-8e3d-5b6a7c8d9e0f?hardDelete=true HTTP/1.1
+    HCP-Version: 2.0-draft-4
+    Host: provider.example
+    Authorization: Bearer eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ…
+
+**Response: HCP Provider → Management Client (HTTP)**
+
+    HTTP/1.1 200 OK
+    Content-Type: application/ld+json
+    HCP-Version: 2.0-draft-4
+
+    {
+      "entryId": "urn:uuid:7d1e4b2a-0c9f-4a61-8e3d-5b6a7c8d9e0f",
+      "hardDeleted": true,
+      "timestamp": "2026-11-02T09:12:00Z"
+    }
+
 ### 9.4.6 Grants
 
 `GET /v2/grants` returns grant objects ([6.1.5](#615-grant-representation)). Access is scoped by caller:
 
-- Called by a Management Client acting for the Authorizing Principal, it returns all grants. An optional `status` query parameter filters by status; the default is `active`.
-- Called with a Context Client's bearer token, it returns only the grant under which that token was issued.
-
-Responses MAY be paginated per 9.5.
+- Called by a Management Client acting for the Authorizing Principal, it returns all grants, as a `grants` array. An optional `status` query parameter filters by status; the default is `active`. The response MAY be paginated per 9.5.
+- Called with a Context Client's bearer token, it returns only the grant under which that token was issued, as the result of 5.2.6: `grant` and `directives`.
 
 `DELETE /v2/grants/{grantId}` revokes a grant ([6.2](#62-revocation)). Called by a Management Client, it revokes any grant for the instance. Called with a Context Client's bearer token, it relinquishes the grant under which that token was issued ([5.2.7](#527-relinquish-own-grant)); naming any other grant fails with not authorized. Response (204), with no body, in either case. Revoking a grant that is already revoked or has expired also responds 204 and changes nothing; a grant that does not exist, or that the caller cannot reach, responds 403 with the not-authorized problem type ([6.2.1](#621-revocation-by-the-authorizing-principal)).
 
 ### 9.4.7 Audit Log
 
-`GET /v2/audit` returns the audit log ([8.3](#83-access-to-the-audit-log)). It MUST support cursor-based pagination ([9.5](#95-pagination)).
+`GET /v2/audit` returns the audit log ([8.3](#83-access-to-the-audit-log)). It MUST support cursor-based pagination ([9.5](#95-pagination)). Each filter is an optional query parameter taking one value; together they select events that match every filter given:
+
+| Parameter | Matches |
+|-----------|------------------------------------------------------------------|
+| `client` | An HCP Client identifier: events the client initiated, and events under a grant issued to it |
+| `category` | Events any of whose `categories` is the one named |
+| `eventType` | Events of that type ([8.1](#81-required-log-events)) |
+| `from`, `to` | Date-times, both inclusive, compared with each event's `timestamp` |
+
+Response (200): `events`, the events, oldest first in the order they were appended, each in the form the caller may read ([8.2](#82-log-entry-structure), [17.7](#177-audit-access)), and `nextCursor` ([9.5](#95-pagination)).
 
 ### 9.4.8 Export
 
@@ -2777,7 +2815,7 @@ Response (200): one outcome per entry, or, only for a successfully committed non
 
 ### 9.4.12 Disclosure Summary
 
-`GET /v2/disclosures`, with the optional query parameters `client`, `category`, `from`, and `to`. Response (200): a `clients` array, one member per HCP Client, each carrying the members in 8.6. It MAY be paginated per 9.5.
+`GET /v2/disclosures`, with the optional query parameters `client`, `category`, `from`, and `to`, each taking one value. `from` and `to` are both inclusive, compared with the time of each disclosure. Response (200): a `clients` array, one member per HCP Client, each carrying the members in 8.6. It MAY be paginated per 9.5.
 
 ### 9.4.13 Delegations
 
@@ -2870,6 +2908,14 @@ Read/update returns HTTP 200 with only the authorized own-rule view ([5.2.9](#52
 | `limit` | Query, optional | Maximum events in this page |
 
 Responses carry a `nextCursor` member holding an opaque token, or null when the result set is exhausted. Cursors MUST be opaque to clients, MUST NOT encode credentials or entry content, and MUST remain valid for at least 300 seconds.
+
+The following hold for the audit log and for every other list a provider paginates ([9.4.6](#946-grants), [9.4.12](#9412-disclosure-summary)):
+
+- **What a traversal returns.** A traversal is the sequence of pages that starts with a request carrying no `cursor`. For the audit log, it returns every event that matched its filters when its first page was served, exactly once, oldest first in the order events were appended ([9.4.7](#947-audit-log)); an event appended later may appear, at most once. For any other list, each item appears at most once, every item that matched the filters throughout the traversal appears, and the order is one the provider keeps for the whole traversal.
+- **The last page.** `nextCursor` is null, or absent ([4.1.1](#411-processing-requirements)), only when no item is left.
+- **A cursor belongs to its traversal.** A cursor is bound to the caller to which it was issued and to the filter parameters of the request that started the traversal; only `limit` may change. A cursor presented by any other caller MUST fail with not authorized ([5.5](#55-errors)). A cursor presented with different filters MUST fail with invalid request.
+- **Access is checked on every page.** Each page applies the caller's access as it stands when that page is served ([8.3](#83-access-to-the-audit-log), [17.7](#177-audit-access)). A cursor carries no access of its own. Where a delegation has ended since the previous page, the next page is the former delegate's view; where the caller has no access left, the request fails with not authorized.
+- **Failure is never a last page.** An expired, malformed or unknown cursor MUST fail with invalid request. A provider MUST NOT answer it with an empty page whose `nextCursor` is null.
 
 A bare sequence number or offset does not satisfy the opacity requirement. A pilot implementer asked whether a plain incrementing integer may serve as a cursor (Turn.io); it may not, because a monotonic cursor discloses the total number of audit events to any client that receives one, which is itself information about the volume of a person's activity. An opaque cursor may be an encrypted or signed offset, or a server-side handle; what it MUST NOT be is a value from which a client can read the size or position of the underlying set.
 
@@ -4549,7 +4595,7 @@ Identifiers use the placeholder namespace ([1.7](#17-conformance-identifiers)). 
 | JSON-LD context | https://hcp.example/contexts/v2 | The `@context` of every entry ([4.2](#42-entry)) | Not a processing requirement ([4.1.1](#411-processing-requirements)) |
 | Conformance identifiers | https://hcp.example/spec/... | Conformance claims ([18.1](#181-claims)) | Compared as exact strings; need not resolve ([1.7](#17-conformance-identifiers)) |
 
-**Core schemas.** Schemas for the applicable requests and results of query, get entry, create, revise, withdraw, reading one's own grant, reporting onward sharing, and issuer policy read/update ([5.2](#52-context-operations)), and of principal policy read/update, import, the disclosure summary, and the delegations list ([5.4.3](#543-import), [5.4.4](#544-principal-policy-access), [8.6](#86-disclosure-summary), [9.4.13](#9413-delegations)), plus the entry ([4.2](#42-entry), [11](#11-general-context-profile), [14](#14-vc-evidence-profile)), the export and import envelope ([5.4.1](#541-export), [5.4.3](#543-import)), the policy rule view ([5.2.9](#529-issuer-policy-access)), the disclosure ([7.4](#74-disclosures-to-context-clients)), the grant ([6.1.5](#615-grant-representation)), the delegation ([17.2](#172-delegations)), the standing rule ([6.3](#63-standing-rules)), the directive ([6.4](#64-directives)), the minimization report ([7.5](#75-reporting)), and the Core error ([5.5](#55-errors)), with HTTP problem details ([9.7](#97-errors)). Schemas are written in JSON Schema 2020-12, under a base that names the draft. They are open unless explicitly closed: they admit members this specification does not define, which an HCP Provider preserves ([A.3](#a3-extension-points)). Where a schema and the text of this specification differ, the text governs.
+**Core schemas.** Schemas for the applicable requests and results of query, get entry, create, revise, withdraw, reading one's own grant, reporting onward sharing, and issuer policy read/update ([5.2](#52-context-operations)), and of principal policy read/update, import, hard deletion, reading the audit log, listing grants, the disclosure summary, and the delegations list ([5.4.2](#542-hard-deletion), [5.4.3](#543-import), [5.4.4](#544-principal-policy-access), [8.3](#83-access-to-the-audit-log), [8.6](#86-disclosure-summary), [9.4.6](#946-grants), [9.4.7](#947-audit-log), [9.4.13](#9413-delegations)), plus the entry ([4.2](#42-entry), [11](#11-general-context-profile), [14](#14-vc-evidence-profile)), the export and import envelope ([5.4.1](#541-export), [5.4.3](#543-import)), the policy rule view ([5.2.9](#529-issuer-policy-access)), the disclosure ([7.4](#74-disclosures-to-context-clients)), the grant ([6.1.5](#615-grant-representation)), the delegation ([17.2](#172-delegations)), the standing rule ([6.3](#63-standing-rules)), the directive ([6.4](#64-directives)), the minimization report ([7.5](#75-reporting)), and the Core error ([5.5](#55-errors)), with HTTP problem details ([9.7](#97-errors)). Schemas are written in JSON Schema 2020-12, under a base that names the draft. They are open unless explicitly closed: they admit members this specification does not define, which an HCP Provider preserves ([A.3](#a3-extension-points)). Where a schema and the text of this specification differ, the text governs.
 
 The completion-only result ([5.6](#56-completion-and-response-disclosure), [9.6](#96-idempotency)) is published as `operations/completion-result.json` and referenced by the create, revise, withdraw, issuer policy update and import result schemas. Unlike an ordinary extensible entry, it permits exactly its two fixed members. A result schema alone cannot prove that the operation committed, that the caller is authorized, or that the request permits this alternative: a dry-run import, hard deletion and principal policy update do not. Providers must enforce those operation and release rules separately.
 

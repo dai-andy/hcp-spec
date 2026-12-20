@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hcp.example/schemas/2.0-draft-4/operations/hard-delete-result.json",
+  "title": "Hard delete result",
+  "description": "Hard delete result. Defined in 5.4.2, 9.4.5 of the HCP v2 specification (2.0-draft-4); where this schema and the text differ, the text governs.",
+  "type": "object",
+  "properties": {
+    "entryId": {
+      "$ref": "../common.json#/$defs/urnUuid"
+    },
+    "hardDeleted": {
+      "const": true
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": false
+  },
+  "required": [
+    "entryId",
+    "hardDeleted",
+    "timestamp"
+  ]
+}

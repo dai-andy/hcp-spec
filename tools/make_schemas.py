@@ -573,6 +573,42 @@ if D4:
     revise_rel = schemas['operations/revise-request']['properties']['record']['properties']['relationships']['items']['properties']
     revise_rel['proposal'] = copy.deepcopy(create_rel['proposal'])
 
+# Draft 4 batch 2: audit log, disclosure summary and result shapes (#35, #43, #59, #60, #61, #62).
+if D4:
+    nullable_cursor = nullable({'type': 'string', 'minLength': 1})
+    # #61: the request a grant answered (6.1.5).
+    schemas['grant']['properties']['requestId'] = {'type': 'string', 'minLength': 1,
+        'description': 'The identifier of the request the grant answered, where that request carried one (6.1.5).'}
+    # #60: read own grant carries its directives; hard deletion has its own result; withdrawal's hardDeleted is false.
+    op('read-own-grant-result', 'Read own grant result', '5.2.6, 9.4.6',
+       obj({'grant': r('grant'), 'directives': arr(r('directive'))}, ['grant', 'directives']))
+    schemas['operations/withdraw-result']['anyOf'][0]['properties']['hardDeleted'] = {
+        'const': False, 'description': 'On a withdrawal, false; absent means false (5.2.5).'}
+    op('hard-delete-result', 'Hard delete result', '5.4.2, 9.4.5',
+       obj({'entryId': rc('urnUuid'), 'hardDeleted': {'const': True}, 'timestamp': TS, 'status': False},
+           ['entryId', 'hardDeleted', 'timestamp']))
+    # #43: the notice outcome for each grant; no client-level outcome.
+    summary = schemas['operations/disclosure-summary-result']['properties']['clients']['items']
+    grant_item = summary['properties']['grants']['items']
+    grant_item['properties']['notification'] = {'enum': ['pending', 'delivered', 'abandoned', 'none']}
+    grant_item['required'].append('notification')
+    del summary['properties']['notification']
+    summary['required'].remove('notification')
+    # #43: each disclosed item records the categories at disclosure (8.2). Optional, for history recorded earlier.
+    stored = schemas['audit-event']['$defs']['storedEvent']
+    stored['properties']['disclosed']['items']['properties']['categories'] = arr(c('category'), minItems=1)
+    # #61, #35: list results.
+    op('audit-read-result', 'Audit log read result', '8.3, 9.4.7, 9.5',
+       obj({'events': arr(r('audit-event')), 'nextCursor': nullable_cursor}, ['events']))
+    op('grants-list-result', 'Grant list result', '6.1.5, 9.4.6, 9.5',
+       obj({'grants': arr(r('grant')), 'nextCursor': nullable_cursor}, ['grants']))
+    schemas['operations/disclosure-summary-result']['properties']['nextCursor'] = nullable_cursor
+    # #62: an empty categories list in a query is invalid; export options are always written.
+    schemas['operations/query-request']['properties']['categories']['minItems'] = 1
+    ex_opts = schemas['export']['properties']['options']
+    ex_opts['required'] = ['excludeDeleted', 'includeVersions', 'includeAudit']
+    schemas['export']['required'].append('options')
+
 for name, s in schemas.items():
     p = os.path.join(OUT, name + '.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
     json.dump(s, open(p, 'w'), indent=2, ensure_ascii=False); open(p, 'a').write('\n')

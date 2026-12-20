@@ -196,6 +196,13 @@
                     "claims"
                   ]
                 }
+              },
+              "categories": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.json#/$defs/category"
+                },
+                "minItems": 1
               }
             },
             "required": [
