@@ -188,7 +188,7 @@ In every modality, what the Authorizing Principal is told before they act is set
 
 **Graphical**
 
-*Satisfying:* a two-step flow in which the person confirms the grant and is then separately offered persistence; or a control defaulting to off, labelled with the consequence rather than the mechanism — "Keep access until I turn it off" rather than "Elect persistent grant."
+*Satisfying:* a two-step flow in which the person confirms the grant and is then separately offered persistence; a single screen on which the person must choose how long access lasts, temporary among the choices and none selected, before the confirm control can be used; or a control defaulting to off, labelled with the consequence rather than the mechanism — "Keep access until I turn it off" rather than "Elect persistent grant."
 
 *Not satisfying:* a pre-checked box; persistence bundled into the primary confirmation control; a label describing the protocol rather than the effect on the person.
 
@@ -307,6 +307,15 @@ An organization with many agents and many staff may hold context about its own s
 - **Language and literacy.** What the person is told before approving ([6.1.6](specification.md#616-authorization-is-distinct-from-authentication)) is given in a language they read or hear comfortably, and in plain words. A disclosure that is accurate but not understood does not inform anyone.
 - **Help without handing over control.** Someone helping a person, such as a relative or a health worker, can read the screen aloud; the approval remains the person's own act. Where another person is to decide for them, that is a delegation ([17](specification.md#17-delegated-authorization-profile)), recorded as one.
 - **Cost.** Data costs money. Approval and queries that need little bandwidth ([G5.3](#g53-low-connectivity)) keep HCP usable where data is expensive.
+
+## G5.7 Plugins in an Agent Host
+
+A person uses an agent host run by Host Co, and installs a plugin published by Plugin Co that needs some of their context.
+
+- **The plugin requests its own grant.** The plugin is the HCP Client, and Plugin Co, which registered it, is the Client Operator. The person is shown Plugin Co's registered name when the grant is requested and wherever it is listed. Host Co's runtime carries the plugin but is not its operator, much as a cloud provider is not the operator of the services it hosts.
+- **The host's integration holds the grant.** Host Co's HCP integration is the client, and holds the grant for the plugins it runs ([10.5](specification.md#105-who-holds-the-grant)). Host Co is the Client Operator, and answers for what its plugins receive through it.
+
+In both, the name shown is the one registered, never one the request supplies ([3.2.8](specification.md#328-client-operator-and-provider-operator)). A deployment claims the First-Party Profile only where that operator is also the Provider Operator ([12.1](specification.md#121-scope)); a person who runs both the host and the provider for themselves can be both.
 
 ---
 

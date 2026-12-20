@@ -80,6 +80,8 @@ Core defines one request schema and one result schema for each operation, and on
 
 The discovery document declares the bindings an implementation exposes as `"bindings": ["http", "mcp"]` ([19](#19-discovery-document)). This replaces v1's `supported_transports`.
 
+HCP may also be carried by other means, such as Trust Tasks over DIDComm or TSP. Such a carriage is outside both bindings: it claims no binding identifier, and Core applies to it in full. How such a carriage is identified and discovered is later work ([P1.4](path-to-v2-final.md#p14-later)).
+
 ## 1.6 Context Plane and Governance Plane
 
 HCP operations fall on one of two planes.
@@ -87,9 +89,9 @@ HCP operations fall on one of two planes.
 | Plane | Operations | Who may call | Bindings |
 |-------------------|------------------------------------------------------------|---------------------------------|---------------------|
 | Context | Query, get an entry, create, revise, withdraw (soft delete only); an HCP Client reading or relinquishing its own grant, reporting onward sharing ([3.12](#312-onward-disclosure)), or issuer policy access ([5.2.9](#529-issuer-policy-access); HTTP only) | Any HCP Client holding a grant that covers the operation ([6](#6-authorization)) | HTTP and MCP |
-| Governance | List grants; revoke a grant; read the audit log; read the disclosure summary; export and import; hard delete; confirm or reject an entry ([3.8](#38-confirmation)); change an entry's categories ([4.5](#45-category-vocabulary)); inspect or update its principal rule ([5.4.4](#544-principal-policy-access)); set or remove a standing rule ([6.3](#63-standing-rules)); set or remove a directive ([6.4](#64-directives)) | A Management Client acting for the Authorizing Principal ([3.2.3](#323-hcp-client)) | HTTP only |
+| Governance | List grants; revoke a grant; read the audit log; read the disclosure summary; export and import; hard delete; confirm or reject an entry ([3.8](#38-confirmation)); change an entry's categories ([4.5](#45-category-vocabulary)); inspect or update its principal rule ([5.4.4](#544-principal-policy-access)); set or remove a standing rule ([6.3](#63-standing-rules)); set or remove a directive ([6.4](#64-directives)) | A Management Client acting for the Authorizing Principal ([3.2.3](#323-hcp-client)) | HTTP; not MCP |
 
-Core restricts governance operations to a Management Client acting for the Authorizing Principal ([6](#6-authorization)), and the MCP Binding carries none of them ([10](#10-mcp-binding)). A Management Client can also perform context operations.
+Core restricts governance operations to a Management Client acting for the Authorizing Principal ([6](#6-authorization)). Of this specification's two bindings, the HTTP Binding carries them and the MCP Binding carries none ([10](#10-mcp-binding)). A carriage outside both bindings ([1.5](#15-bindings-and-transports)) may carry them for a Management Client acting for the Authorizing Principal, with every Core rule applying; any other caller receives not authorized ([5.5](#55-errors)). A Management Client can also perform context operations.
 
 The planes divide operations, not events. Operations on both planes produce audit events ([8](#8-audit)); reading the audit log is a governance operation.
 
@@ -344,6 +346,12 @@ An HCP Client acts in one of two capacities:
 
 The same software MAY act in both capacities under different credentials. The capacity is a property of the credentials presented, not of the software.
 
+A Management Client's credentials, and what they do not cover:
+
+- A key the Authorizing Principal enrolled for a Management Client, and proved on each request, counts as credentials obtained by authenticating for that purpose. A bearer token is not required.
+- When a Management Client reads the person's context for management, naming a purpose is optional. Where it names one, the purpose is recorded ([8](#8-audit)).
+- A Management Client's create, revise and withdraw still need a covering grant and a named purpose that grant approves, as every context write does ([5.6](#56-completion-and-response-disclosure), [6.1.5.2](#6152-purposes)). Management authority governs which results it may see, not whether it may write ([3.11](#311-actor-invariants), invariant 16).
+
 The HCP Client, not any model operating within it, is the security principal. The component that presents credentials holds the grant ([10](#10-mcp-binding)).
 
 ### 3.2.4 HCP Provider
@@ -385,9 +393,12 @@ The Requesting Party is fixed in the grant when the Authorizing Principal approv
 
 ### 3.2.8 Client Operator and Provider Operator
 
-The Client Operator is the organization accountable for an HCP Client. The Provider Operator is the organization accountable for an HCP Provider. Neither is a protocol peer; both are identified so that the person can tell which organization is accountable.
+The Client Operator is the organization or person accountable for an HCP Client. The Provider Operator is the organization or person accountable for an HCP Provider. Neither is a protocol peer; both are identified so that the person can tell which organization is accountable.
 
 - Client registration MUST identify the Client Operator by an identifier and a name the person can recognize. A product name alone does not satisfy this. The Client Operator's name MUST be shown to the Authorizing Principal when a grant is requested and wherever grants are listed.
+- The Client Operator is the party that registered the client and answers for how it handles context. Where one organization publishes a client and another runs it, as with a plugin in an agent host, the Client Operator is the publisher where the plugin requests and holds its own grant, and the host where the host's own integration holds the grant for the plugins it runs ([10.5](#105-who-holds-the-grant)). A runtime that only carries a client is not its operator ([G5.7](guides.md#g57-plugins-in-an-agent-host)).
+- A person MAY be the Client Operator or the Provider Operator of a client or provider they run for themselves. A person who is both may claim the First-Party Profile ([12.1](#121-scope)).
+- Registration MAY be completed at the first approval, provided everything 6.1.6 lists is shown before the approving act. The client's name, and the Client Operator's identifier and name, MUST NOT come from the grant request: they come from an earlier registration, the HCP Provider's own configuration, or a client metadata document the provider fetched from the address the client identifier names ([21.7](#217-discovery-and-identity)). Declarations — `claims`, `legalRetention` and a notification endpoint — MAY come from the request; they are recorded and shown as the client's own declarations.
 - The discovery document MUST identify the Provider Operator ([19](#19-discovery-document)).
 
 ### 3.2.9 How Each Role Is Identified
@@ -1490,7 +1501,7 @@ Draft 1 let a query ask for a `minimal` response, which reduced each General Con
 
 ## 5.4 Governance Operations
 
-Governance operations are performed only by a Management Client acting for the Authorizing Principal ([6.1.9](#619-governance-operations)), and are carried only by the HTTP Binding ([1.6](#16-context-plane-and-governance-plane), [9](#9-http-binding)). The audit events they produce are listed in 8.1. Delegated entry-level governance and whole-entry management inspection/export require all current categories within scope ([17.4](#174-scope-and-grants-under-a-delegation)); recategorization also requires all resulting categories within scope. The scope covers every required effect on other entries and import comparisons, as specified in 17.4.
+Governance operations are performed only by a Management Client acting for the Authorizing Principal ([6.1.9](#619-governance-operations)), and, of this specification's two bindings, are carried only by the HTTP Binding ([1.6](#16-context-plane-and-governance-plane), [9](#9-http-binding)). A carriage outside both bindings may carry them for a Management Client, as 1.6 allows. The audit events they produce are listed in 8.1. Delegated entry-level governance and whole-entry management inspection/export require all current categories within scope ([17.4](#174-scope-and-grants-under-a-delegation)); recategorization also requires all resulting categories within scope. The scope covers every required effect on other entries and import comparisons, as specified in 17.4.
 
 | Operation | Effect | Section |
 |-------------------------|------------------------------------------------------------------|---------|
@@ -1599,7 +1610,7 @@ Requirements:
 - An entry whose content is a credential is verified again under the VC Evidence Profile, with its status ([14.6](#146-ingest), [14.7](#147-credential-status)). One that fails is rejected as credential invalid ([5.5](#55-errors)). A supporting credential is verified again and its `verification` recorded anew ([14.8](#148-supporting-credentials)).
 - The HCP Provider MUST NOT silently re-categorize an imported entry: because `classification.categories` governs which grants reach the entry ([4.2.1](#421-mutability)), assigning a different category on import changes what the Authorizing Principal's existing and future grants mean. An entry with a category the provider does not hold is rejected, unless `categoryMap` replaces each such category. Each replacement is recorded as a `context.recategorized` event naming the prior and new categories, exactly as for any other change of categories ([4.2.1](#421-mutability)).
 - Imported relationships are preserved as recorded history, not freshly asserted by the importing Management Client. Their recorded initiators and times are preserved; 4.2.3's fresh-assertion rules do not apply. Historical links alone MUST NOT replay supersession, policy inheritance or conflict-quarantine effects. Required provider conflict detection ([15](#15-memory-manager-profile)) still evaluates the imported content independently and may assert a new conflict; it is not a replay of an incoming link. For delegated import, all effects required by that detection must pass the peer-scope checks in 17.4 before that entry commits, or the affected entry is opaquely rejected without those effects.
-- Standing rules in the export are applied as the Context Subject's own ([6.3](#63-standing-rules)). Delegations in the export are not established; the Management Client shows them to the Context Subject as a record ([17.2](#172-delegations)).
+- Standing rules in the export are applied as the Context Subject's own ([6.3](#63-standing-rules)). In a delegate's import, only the standing rules and directives the delegate could have set are applied, recorded as set by the delegate ([17.4](#174-scope-and-grants-under-a-delegation)). The result reports each one not applied in `notApplied`, with its kind, its identifier in the export, and the reason; a person's protections are never dropped without a report. Delegations in the export are not established; the Management Client shows them to the Context Subject as a record ([17.2](#172-delegations)).
 - The HCP Provider MUST append one `context.imported` event for each import other than a dry run, listing the entries and their outcomes ([8.1](#81-required-log-events)).
 
 ### 5.4.4 Principal Policy Access
@@ -1723,13 +1734,13 @@ Every grant is classified as either temporary or persistent. Temporary is the de
 
 - Remain active across interactions until explicitly revoked by the Authorizing Principal
 - Issue refresh tokens per the lifetimes in the OAuth Interop Profile ([13](#13-oauth-interop-profile))
-- MUST require a distinct, affirmative action by the Authorizing Principal to elect, separate from the standard authorization confirmation
+- MUST require an affirmative act by the Authorizing Principal to elect, as set out below
 
 **Conformance requirement:**
 
 Temporary access MUST be the default outcome of any authorization interaction. Electing persistent access MUST require a separate affirmative act by the Authorizing Principal, subject to the following:
 
-- The act MUST be distinct from the act by which the Authorizing Principal confirms the grant itself. A single act MUST NOT both authorize access and elect persistence.
+- The act MAY be part of the act by which the Authorizing Principal confirms the grant, but only as an explicit choice of duration made within it: temporary access is among the choices, nothing is chosen until the person chooses, and the duration chosen is among the terms that act confirms and is recorded. Otherwise the act MUST be distinct from the act that confirms the grant, and a confirmation that contains no such choice MUST NOT also elect persistence.
 - Persistence MUST NOT be pre-selected by any means, including a pre-set control, a pre-filled value, or a default the person must act to decline.
 - Before the act, the Authorizing Principal MUST be told what persistent access means: that it survives the current interaction and remains in effect until they revoke it.
 - The elected grant type, and the modality through which it was elected, MUST be recorded in the `grant.issued` audit event.
@@ -1849,7 +1860,7 @@ A purpose is a code, an absolute URI, with a description the person can read. Pu
 
 - Every detail in a grant's `access` MUST carry at least one purpose. A grant is never issued without one.
 - Before the approving act, the Authorizing Principal MUST be shown the description of each purpose ([6.1.6](#616-authorization-is-distinct-from-authentication)).
-- Where a grant request names no purpose, the Authorization Service MUST ask the Authorizing Principal to choose one or more before approving. The HCP Client learns the purposes approved by reading its own grant ([5.2.6](#526-read-own-grant)).
+- Where a grant request names no purpose, the Authorization Service MUST either ask the Authorizing Principal to choose one or more before approving, or refuse the request. It MUST NOT approve a purpose the person did not choose, nor make one from the client's own description of itself. A request made by scope strings alone names no purpose ([13.3](#133-grant-request)), so an Authorization Service that refuses such requests refuses every request made that way. The HCP Client learns the purposes approved by reading its own grant ([5.2.6](#526-read-own-grant)).
 - Every query and get entry names a purpose code ([5.2.1](#521-query), [5.2.2](#522-get-entry)). Where that code is not among the purposes of a detail in the grant covering the categories requested, the request MUST fail with not authorized ([5.5](#55-errors)).
 - The purposes of an existing grant MUST NOT be widened without a further affirmative act ([6.1.6](#616-authorization-is-distinct-from-authentication)).
 
@@ -2430,7 +2441,7 @@ A request to a governance endpoint from anything other than a Management Client 
 
 ## 9.3 General Requirements
 
-All requests MUST include a Bearer token in the Authorization header. Successful responses are `application/ld+json`. Error responses are `application/problem+json` ([9.7](#97-errors)).
+All requests MUST include an access token in the Authorization header: a Bearer token, or a sender-constrained token such as one bound by DPoP (RFC 9449). The token response's `token_type` tells the client which it holds. An HCP Provider MAY require sender-constrained tokens; where it does, it says so in its protected resource metadata, as `dpop_bound_access_tokens_required` (RFC 9728). An HCP Provider MAY bind a token to the client it was issued to, and refuse it with unauthenticated ([5.5](#55-errors)) when any other presents it. A client identifier MAY be a DID. Successful responses are `application/ld+json`. Error responses are `application/problem+json` ([9.7](#97-errors)).
 
 **Protocol version.** Every response, including error responses and responses with no body, MUST carry an `HCP-Version` header whose value matches the `hcp_version` published in the implementation's discovery document. Responses do not carry an `hcp_version` member in the body.
 
@@ -3502,6 +3513,8 @@ Under this profile the Authorization Service is an OAuth 2.0 authorization serve
 | Device Authorization Grant (RFC 8628) | Clients on input-constrained devices, where a redirect is impractical |
 | Client Credentials | Trusted institutional integrations (e.g., school SIS); each token is bound to one grant the Authorizing Principal pre-authorized |
 
+Authorization Code + PKCE MUST be supported. Device Authorization and Client Credentials are supported where the Authorization Service offers them; where it does, every requirement on them in this section applies. The Authorization Service advertises the grant types it supports as `grant_types_supported` in its authorization server metadata (RFC 8414). A request using a grant type it does not support is refused with `unsupported_grant_type` (RFC 6749).
+
 Client Credentials ordinarily represents a client acting for itself, and an HCP instance belongs to one person. The grant type is therefore bound to a person's grant:
 
 - The Authorizing Principal pre-authorizes the integration through an interaction meeting 6.1.6. That creates an ordinary grant ([6.1.5](#615-grant-representation)), visible and revocable like any other, which fixes the Context Subject, the Authorizing Principal, and the other actors in 3.4.
@@ -3514,9 +3527,11 @@ Client Credentials ordinarily represents a client acting for itself, and an HCP 
 The request is the standard OAuth 2.0 authorization request for the chosen grant type (RFC 6749 §4.1.1 for Authorization Code, RFC 8628 §3.1 for Device Authorization). It names what is asked for in either of two ways:
 
 - **Authorization details** (RFC 9396). An `authorization_details` parameter carrying one or more details of type `https://hcp.example/spec/authorization/context-access`, each with the members of a detail in 6.1.5: `actions`, `categories`, `purposes`, and optionally `narrowedTo`. The Authorization Service MUST accept this form.
-- **Scope strings.** A `scope` parameter carrying scopes named per 6.1.1. The Authorization Service MUST read each scope as a detail for that category and action, with no narrowing, and MUST ask the Authorizing Principal to choose the purposes before approving ([6.1.5.2](#6152-purposes)).
+- **Scope strings.** A `scope` parameter carrying scopes named per 6.1.1. The Authorization Service MUST read each scope as a detail for that category and action, with no narrowing. A scope names no purpose, so the Authorization Service MUST ask the Authorizing Principal to choose the purposes before approving, or refuse the request ([6.1.5.2](#6152-purposes)). A scope string can name only a registered category ([6.1.1](#611-scope-naming-convention)); a scope naming a category the HCP Provider does not support is refused with `invalid_scope` (RFC 6749).
 
-The request MUST carry a `resource` parameter (RFC 8707) naming the HCP Provider, and tokens are issued for that resource only. The token response carries the authorization details granted, as RFC 9396 specifies, so the client learns the purposes approved. The outcome required by 6.1.7 applies.
+A provider that holds only custom categories therefore receives every request as authorization details, and may still claim this profile.
+
+Whichever form it takes, the authorization request, and the token request, MUST carry a `resource` parameter (RFC 8707) naming the HCP Provider. A request without one, or naming another resource, is refused with `invalid_target` (RFC 8707). Tokens are issued for that resource only. The token response carries the authorization details granted, as RFC 9396 specifies, so the client learns the purposes approved. The outcome required by 6.1.7 applies.
 
 ## 13.4 Token Lifetime
 
@@ -3958,6 +3973,18 @@ A delegation records one person's authority to act as Authorizing Principal for 
 - All delegated governance reaches only entries within scope. Entry-level governance ([5.4](#54-governance-operations)) and whole-entry management inspection/export require every current category of each affected entry within scope. This includes principal policy access, where a delegate widens a rule only back to a value it found and removes only a rule it added ([5.4.4](#544-principal-policy-access)), confirmation/rejection and recategorization; recategorization also requires every resulting category within scope. Check before guards, comparisons or disclosure, ordered with concurrent category changes. Insufficient scope is opaque not authorized, without identifying excluded categories.
 - Authority covers every required effect on other entries, including deprecation, quarantine, reactivation and changes to conflict state or relationships. If any such effect is out of scope, reject the whole governance act before any mutation. Import applies this rule per incoming entry, including mandatory conflict detection, and checks incoming, mapped and already-held categories before comparisons ([5.4.3](#543-import)). It MUST NOT defer required import effects and relabel them independent provider activity to bypass scope.
 - Delegated inspection/export omits out-of-scope entries and versions without revealing their existence. Within a visible entry, omit the complete relationship/proposal if its target or any entry named by its proposal is outside scope or its current scope cannot be established; do not merely remove its target identifier. Stored records remain unchanged. Audit views follow 17.7, including export's optional audit. These requirements do not change ordinary Context Client read rules or genuinely independent provider conflict detection.
+
+**What a delegate's governance reaches.** For each governance operation, a delegate's call reaches only the following. Whatever it does not reach is withheld without revealing that it exists.
+
+| Operation | What a delegate's call reaches |
+|---|---|
+| List grants ([9.4.6](#946-grants)) | Grants every one of whose categories is within scope, whoever authorized them. The events of grants the Context Subject authorized stay withheld ([17.7](#177-audit-access)). |
+| List standing rules and directives ([9.4.14](#9414-standing-rules), [9.4.15](#9415-directives)) | Those whose `categories` are absent or all within scope. Any other is withheld whole, never trimmed. At issuance the delegate is told which categories a rule excludes ([6.1.6](#616-authorization-is-distinct-from-authentication)). |
+| Change an entry's categories ([4.5](#45-category-vocabulary)) | Entries whose current categories, and whose resulting categories, are all within scope. Otherwise not authorized. |
+| Principal policy ([5.4.4](#544-principal-policy-access)) | Entries whose current categories are all within scope. The delegate narrows any such rule. It widens a rule only back to a value it found, and removes only a rule it added. |
+| Disclosure summary ([8.6](#86-disclosure-summary)) | While the delegation holds, a summary computed only from the grants the delegate and its sub-delegates authorized. A former delegate has no summary, and reads the record of the grants it authorized through the audit log ([17.7](#177-audit-access)). |
+| Export ([5.4.1](#541-export)) | Entries and versions, including superseded versions, whose own categories are all within scope. |
+| Import ([5.4.3](#543-import)) | Entries as set out above. Standing rules and directives only where the delegate could have set them: each naming `categories`, all within scope. They are recorded as set by the delegate. The rest are not applied, and the import result reports each ([5.4.3](#543-import)). |
 
 **Grants.** A grant authorized by a delegate is an ordinary grant ([6.1.5](#615-grant-representation)), with these differences:
 
@@ -4575,12 +4602,14 @@ A normative reference is one an implementation needs in order to conform. Where 
 | RFC 7523 | JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants, IETF. https://www.rfc-editor.org/rfc/rfc7523 | 13.6 |
 | RFC 7636 | Proof Key for Code Exchange by OAuth Public Clients, IETF. https://www.rfc-editor.org/rfc/rfc7636 | I9, 13.6 |
 | RFC 8417 | Security Event Token (SET), IETF. https://www.rfc-editor.org/rfc/rfc8417 | I9, 6.2.3, 9.9 |
+| RFC 8414 | OAuth 2.0 Authorization Server Metadata, IETF. https://www.rfc-editor.org/rfc/rfc8414 | 13.2 |
 | RFC 8628 | OAuth 2.0 Device Authorization Grant, IETF. https://www.rfc-editor.org/rfc/rfc8628 | I9, 13.2, 13.3 |
 | RFC 8705 | OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens, IETF. https://www.rfc-editor.org/rfc/rfc8705 | 13.6 |
 | RFC 8707 | Resource Indicators for OAuth 2.0, IETF. https://www.rfc-editor.org/rfc/rfc8707 | I9, 13.3 |
 | RFC 8935 | Push-Based Security Event Token (SET) Delivery Using HTTP, IETF. https://www.rfc-editor.org/rfc/rfc8935 | I9, 9.9 |
 | RFC 9396 | OAuth 2.0 Rich Authorization Requests, IETF. https://www.rfc-editor.org/rfc/rfc9396 | I9, I10, 2.8, 6.1.5, 13.3 |
 | RFC 9457 | Problem Details for HTTP APIs, IETF. https://www.rfc-editor.org/rfc/rfc9457 | I9, 9.7 |
+| RFC 9449 | OAuth 2.0 Demonstrating Proof of Possession (DPoP), IETF. https://www.rfc-editor.org/rfc/rfc9449 | 9.3 |
 | RFC 9700 | Best Current Practice for OAuth 2.0 Security, IETF. https://www.rfc-editor.org/rfc/rfc9700 | I9, 13.1, 13.6 |
 | RFC 9728 | OAuth 2.0 Protected Resource Metadata, IETF. https://www.rfc-editor.org/rfc/rfc9728 | I9, 13.5, 19.3 |
 | VC Data Model 2.0 | Verifiable Credentials Data Model v2.0, W3C. https://www.w3.org/TR/vc-data-model-2.0/ | I9, 2.8, 3.2.10, 14.2, 14.5 |
