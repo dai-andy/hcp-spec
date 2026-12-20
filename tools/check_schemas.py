@@ -746,6 +746,61 @@ if D4:
     inventory = schemas[sid('audit-event')]['$comment'].split('eventType values: ', 1)[1].split(' (8.1)', 1)[0]
     check(events == set(inventory.split(', ')), 'published audit-event inventory matches the schema inventory')
 
+# Draft 4 F1 regressions (#8, #13, #16): schema limits the text already sets.
+if D4:
+    v = validator('discovery')
+    d = {'hcp_version': '2.0-draft-4', 'provider': 'https://provider.example',
+         'provider_operator': {'id': 'https://provider.example/operator', 'name': 'Provider'},
+         'conformsTo': ['https://hcp.example/spec/core/2.0', 'https://hcp.example/spec/bindings/mcp/2.0',
+                        'https://hcp.example/spec/profiles/vc-evidence/2.0', 'https://hcp.example/spec/profiles/general-context/2.0',
+                        'https://hcp.example/spec/profiles/first-party-authorization/2.0'],
+         'bindings': ['mcp'], 'mcp_endpoint': 'https://provider.example/mcp', 'jwks_uri': 'https://provider.example/jwks',
+         'supported_categories': [{'id': 'general_preferences', 'name': 'General preferences', 'description': 'Preferences',
+                                   'sensitivity': 'low', 'registry': '2'}],
+         'category_registry': '2', 'accepts_entry_schemas': [schemas[sid('entry')]['properties']['schema']['const']],
+         'minimization_method': 'semantic', 'audit_durability': {'default': 'synchronous'}, 'audit_integrity': 'append-only',
+         'storage_encryption': 'server', 'vc_securing': {'issues': [], 'verifies': ['eddsa-rdfc-2022']},
+         'credential_status_interval': 86400}
+    check(v.is_valid(d), 'synthetic discovery fixture is valid (#8) ' + '; '.join(e.message[:80] for e in v.iter_errors(d)))
+    d['audit_durability']['bounded'] = {'context.read': 10000}
+    check(v.is_valid(d), 'discovery accepts a 10,000 ms read-audit window (#8)')
+    d['audit_durability']['bounded'] = {'context.read': 10001}
+    check(not v.is_valid(d), 'discovery rejects a 10,001 ms read-audit window (#8)')
+    d['audit_durability'].pop('bounded')
+    health = 'https://hcp.example/spec/profiles/health-context/2.0'
+    d['conformsTo'] = [u for u in d['conformsTo'] if u != health]
+    for seconds, ok in ((86400, True), (86401, False)):
+        d['credential_status_interval'] = seconds
+        check(v.is_valid(d) == ok, f'discovery {"accepts" if ok else "rejects"} a {seconds} s status interval without Health (#8)')
+    d['conformsTo'].append(health)
+    for seconds, ok in ((3600, True), (3601, False), (86400, False)):
+        d['credential_status_interval'] = seconds
+        check(v.is_valid(d) == ok, f'discovery {"accepts" if ok else "rejects"} a {seconds} s status interval under Health (#8)')
+    v = validator('delegation')
+    base = {'delegationId': 'urn:uuid:00000000-0000-4000-8000-000000000001', 'subject': {'id': 'subject-1'},
+            'delegate': {'id': 'delegate-1', 'name': 'Example Delegate'}, 'relationship': 'caregiver',
+            'basis': {'method': 'delegated', 'description': 'Appointed by the parent delegate',
+                      'parent': 'urn:uuid:00000000-0000-4000-8000-000000000002',
+                      'establishedBy': 'https://authorization.example', 'establishedAt': '2026-11-08T00:00:00Z'},
+            'scope': {'categories': ['general_preferences'], 'actions': ['read']},
+            'term': {'endsAt': '2026-11-09T00:00:00Z', 'atMajority': False}}
+    for method, may, ok in (('delegated', True, False), ('delegated', False, True), ('delegated', None, True), ('appointed', True, True)):
+        x = copy.deepcopy(base); x['basis']['method'] = method
+        if method == 'appointed': del x['basis']['parent']
+        if may is not None: x['mayDelegate'] = may
+        check(v.is_valid(x) == ok, f'delegation {method}, mayDelegate={may}: {"accepted" if ok else "rejected"} (#13)')
+    v = validator('operations/revise-request')
+    revise = {'ref': 'r_related', 'expectedVersion': 1, 'purpose': 'https://purposes.example/trip-planning',
+              'content': {'profile': 'https://hcp.example/spec/profiles/general-context/2.0', 'value': 'Prefers concise explanations'},
+              'reason': 'Update the preference', 'record': {'relationships': [{'type': 'contradicts', 'target': 'r_other'}]}}
+    for label, proposal, ok in (('scalar', 'invalid', False), ('incomplete', {'act': 'accept'}, False),
+                                ('complete', {'act': 'accept', 'entry': 'r_other', 'rationale': 'Matches the current preference', 'weighed': ['recency']}, True)):
+        x = copy.deepcopy(revise); x['record']['relationships'][0]['proposal'] = proposal
+        check(v.is_valid(x) == ok, f'revise {"accepts" if ok else "rejects"} a {label} proposal (#16)')
+    for label, basis, ok in (('scalar', 'invalid', False), ('scalar drawnFrom', {'drawnFrom': 42}, False), ('valid', {'drawnFrom': ['conversation']}, True)):
+        x = copy.deepcopy(revise); x['assertion'] = {'basis': basis}
+        check(v.is_valid(x) == ok, f'revise {"accepts" if ok else "rejects"} a {label} basis (#16)')
+
 print('\nFindings (template comparisons):' if findings else '\nNo template findings.')
 for f in findings: print('  - ' + f)
 print('ALL PASS' if not fails else f'{len(fails)} FAIL')

@@ -224,5 +224,33 @@
     "basis",
     "scope",
     "term"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "properties": {
+              "method": {
+                "const": "delegated"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          }
+        },
+        "required": [
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "mayDelegate": {
+            "const": false
+          }
+        }
+      }
+    }
   ]
 }

@@ -557,6 +557,22 @@ if D4:
                       'formerDelegateSummary': former_summary}
     audit['anyOf'] = [{'$ref': '#/$defs/' + name} for name in audit['$defs']]
 
+# Draft 4 F1 schema fixes. Each states in the schema a limit the text already sets.
+if D4:
+    # #8: the read-audit window (8.4) and the Health Context Profile's status interval (16.2).
+    discovery = schemas['discovery']
+    discovery['properties']['audit_durability']['properties']['bounded']['properties']['context.read']['maximum'] = 10000
+    discovery['allOf'].append({'if': {'properties': {'conformsTo': {'contains': {'const': 'https://hcp.example/spec/profiles/health-context/2.0'}}}},
+                               'then': {'properties': {'credential_status_interval': {'maximum': 3600}}}})
+    # #13: a sub-delegate cannot delegate further (17.10); an absent mayDelegate means false (17.2).
+    schemas['delegation'].setdefault('allOf', []).append({
+        'if': {'properties': {'basis': {'properties': {'method': {'const': 'delegated'}}, 'required': ['method']}}, 'required': ['basis']},
+        'then': {'properties': {'mayDelegate': {'const': False}}}})
+    # #16: a proposal carried on revise has the shape it has on create (4.7.4). basis is already defined above.
+    create_rel = schemas['operations/create-request']['properties']['record']['properties']['relationships']['items']['properties']
+    revise_rel = schemas['operations/revise-request']['properties']['record']['properties']['relationships']['items']['properties']
+    revise_rel['proposal'] = copy.deepcopy(create_rel['proposal'])
+
 for name, s in schemas.items():
     p = os.path.join(OUT, name + '.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
     json.dump(s, open(p, 'w'), indent=2, ensure_ascii=False); open(p, 'a').write('\n')
