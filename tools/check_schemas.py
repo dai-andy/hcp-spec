@@ -681,12 +681,12 @@ if D4:
                  'data': {'version': 1, 'usePolicy': sample['usePolicy'], 'supersedes': targets}}
         check(validator('audit-event').is_valid(event) == allowed,
               'replacement audit identifies distinct stable targets: ' + repr(targets))
-    validate('operations/import-request', {'export': exported}, 'supported export is valid import input')
+    validate('operations/import-request', {'export': exported, 'dryRun': True}, 'supported export is valid import input')
     for location in ('entries', 'versions'):
         bad_export = copy.deepcopy(exported)
         bad_export[location][0]['classification']['permittedPurposes'] = [care]
         check(not validator('export').is_valid(bad_export), 'export excludes disclosure projection from ' + location)
-        check(validator('operations/import-request').is_valid({'export': bad_export}),
+        check(validator('operations/import-request').is_valid({'export': bad_export, 'dryRun': True}),
               'import envelope permits per-entry rejection; it does not validate ' + location)
     check(not validator('entry').is_valid({**sample, 'schema': 'https://hcp.example/spec/entry/2.0'}),
           'retired entry schema is rejected even without old purpose fields')
@@ -838,6 +838,29 @@ if D4:
     check(v.is_valid({'clients': [client]}), 'disclosure summary: an empty query with a pending notice for its grant (#43)')
     bad = copy.deepcopy(client); del bad['grants'][0]['notification']
     check(not v.is_valid({'clients': [bad]}), 'disclosure summary: each grant carries its notice outcome (#43)')
+
+# Draft 4 batch 3 (#19, #21, #24, #25, #26, #63): import outcomes and the subjects associated.
+if D4:
+    imp_req = copy.deepcopy(ex('9.4.11', 0))
+    check(imp_req['export'] != {}, '9.4.11 shows a complete export, validated in full (#25)')
+    v = validator('operations/import-request')
+    committed = {**imp_req, 'dryRun': False}
+    check(not v.is_valid(committed), 'a non-dry-run import names the subjects associated (#21)')
+    check(v.is_valid({**committed, 'subjects': ['did:example:subject-a3f9']}), 'a non-dry-run import with subjects is valid (#21)')
+    v = validator('operations/import-result')
+    entry_id = 'urn:uuid:7f3a1b2c-4d5e-6f7a-8b9c-0d1e2f3a4b5c'
+    for item, ok, label in (
+            ({'id': entry_id, 'outcome': 'rejected', 'reason': 'held-different', 'heldVersion': 1, 'incomingVersion': 2}, True, 'held-different with both versions (#19)'),
+            ({'id': entry_id, 'outcome': 'skipped', 'reason': 'held-newer', 'heldVersion': 3, 'incomingVersion': 2}, True, 'held-newer skipped (#19)'),
+            ({'id': entry_id, 'outcome': 'skipped'}, False, 'a skipped outcome without a reason (#63)'),
+            ({'id': entry_id, 'outcome': 'skipped', 'reason': 'held-different'}, False, 'a rejection reason on a skipped outcome (#63)'),
+            ({'id': entry_id, 'outcome': 'rejected', 'reason': 'id held with different content'}, False, 'a free-text reason (#63)'),
+            ({'id': entry_id, 'outcome': 'rejected', 'reason': 'credential-invalid', 'detail': 'status'}, True, 'credential-invalid with its check in detail (#63)'),
+            ({'id': entry_id, 'outcome': 'imported', 'reason': 'duplicate'}, False, 'a reason on an imported outcome (#63)')):
+        check(v.is_valid({'outcomes': [item], 'dryRun': True}) == ok, f'import result {"accepts" if ok else "rejects"} {label}')
+    check(v.is_valid({'outcomes': [], 'notApplied': [{'kind': 'directive', 'id': 'd1', 'reason': 'category-mapped'}],
+                      'subjects': ['did:example:subject-a3f9'], 'auditKept': False, 'dryRun': True}),
+          'import result reports a directive not applied under categoryMap, the subjects and auditKept (#24, #21, #26)')
 
 print('\nFindings (template comparisons):' if findings else '\nNo template findings.')
 for f in findings: print('  - ' + f)

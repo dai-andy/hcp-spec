@@ -1209,6 +1209,8 @@ A provider never selects a replacement merely because it detects a conflict. It 
 
 Which entry prevails in a conflict is decided by standing, not by declaration type alone. An entry is authoritative if it is a `person-declared` entry recorded as `authenticated` or `cryptographically-verified`, or if the most recent confirmation record on its current version is `confirmed` ([3.8](#38-confirmation)).
 
+For an entry this provider holds by import ([5.4.3](#543-import)), only what this provider has established counts. Its assurance counts only where this provider verified the credential itself on import ([14.6](#146-ingest)), and its confirmations count only where this provider recorded them. Assurance and confirmations carried in the export remain the exporting provider's record and give no standing here, because this provider cannot tell a genuine export from an altered one ([21](#21-security-and-privacy-considerations)). The same holds for v1 entries converted on import ([4.3](#43-one-form-and-conversion-from-v1)).
+
 ### 4.7.2 Consequences
 
 Subject to the explicit-replacement and already-deprecated-entry rules in 4.7, however a conflict is asserted, the following are required without variation:
@@ -1591,6 +1593,8 @@ Entries removed by hard deletion are by definition unrecoverable and MUST NOT be
 
 The HCP Provider MUST append a `context.exported` event for an export prepared successfully for authorized release, recording the options used in detail. A conversion-failed export under 4.3 and 9.4.8 produces no export document and MUST NOT append this successful-export event. Subsequent loss of result authority or delivery does not erase an event already committed ([8.4](#84-durability)).
 
+A provider MAY refuse an export larger than the size it declares in discovery (`max_document_bytes`, [19.3](#193-members)), with invalid request ([5.5](#55-errors)), the limit stated in the detail. Paged or chunked export is not yet defined ([P1.4](path-to-v2-final.md#p14-later)).
+
 ### 5.4.2 Hard Deletion
 
 Implementations MUST support hard deletion at the Context Subject's request, to support applicable erasure and deletion obligations. Hard deletion is a governance operation: a Context Client cannot perform it, and an attempt by any caller other than a Management Client acting for the Authorizing Principal MUST fail with not authorized ([5.5](#55-errors)). A Context Client can only withdraw ([5.2.5](#525-withdraw)), which hides the entry from Context Clients immediately.
@@ -1618,23 +1622,82 @@ Import loads the entries of an HCP export ([5.4.1](#541-export)) into the Contex
 | `export` | Yes | An HCP export ([5.4.1](#541-export)), with entries in any schema the provider accepts ([4.3](#43-one-form-and-conversion-from-v1)) |
 | `dryRun` | No | If true, report the outcome for each entry and change nothing |
 | `categoryMap` | No | For categories the provider does not hold: the category each is to be replaced by |
+| `subjects` | For a non-dry-run import | The subject identifiers in the export that the Context Subject has associated with themselves (below) |
 
-Result: one outcome for each entry in the export: `imported`, `converted` (a v1 entry, converted under 4.3), `skipped` (a deleted entry the request chose not to carry, or an exact duplicate of one held), or `rejected`, with the reason. For a non-dry-run import, the completion-only result ([5.6](#56-completion-and-response-disclosure)) is an alternative.
+Result:
+
+| Member | Description |
+|------------------|------------------------------------------------------------------|
+| `outcomes` | One for each current entry in the export, with the entry's `id` and its `outcome`: `imported`; `converted` (a v1 entry, converted under 4.3); `skipped`; or `rejected`. A `skipped` or `rejected` outcome carries a `reason` from the table below, and MAY carry `detail`, text that explains it. Where the `id` is already held, it also carries `heldVersion` and `incomingVersion`. Supplied historical versions take the outcome of their entry. |
+| `subjects` | Every distinct subject identifier in the export: in its envelope, its entries and their supplied versions |
+| `notApplied` | Each standing rule and directive in the export that was not applied, with its `kind`, its `id` in the export, and a `reason`: `out-of-scope` or `category-mapped` (below) |
+| `auditKept` | Where the export carried an `audit` member: whether the provider kept its events (below) |
+| `dryRun` | True for a dry run |
+
+For a non-dry-run import, the completion-only result ([5.6](#56-completion-and-response-disclosure)) is an alternative.
+
+| Reason | Outcome | When |
+|--------------------------|------------|------------------------------------------------------------------|
+| `duplicate` | `skipped` | The entry is an exact duplicate of one held (below) |
+| `held-newer` | `skipped` | The entry is identical to an earlier version of one held: this instance already holds a later version |
+| `deleted-not-carried` | `skipped` | A deleted entry the provider chose not to carry |
+| `held-different` | `rejected` | The `id` is held with different content, whatever the version numbers (below) |
+| `history-not-held` | `rejected` | For an `id` already held, a supplied version this instance does not hold |
+| `policy-different` | `rejected` | For an `id` already held, a supplied version's use policy differs from the held version's |
+| `status-different` | `rejected` | For an `id` already held, the current status or retained deprecation differs |
+| `schema-not-accepted` | `rejected` | An entry schema the provider does not accept, or one retired ([4.3](#43-one-form-and-conversion-from-v1)) |
+| `restriction-not-supported` | `rejected` | A use-policy restriction the provider does not support, or one retired ([4.2.6](#426-use-policy-and-permitted-purposes)) |
+| `invalid-entry` | `rejected` | The entry or a supplied version fails validation under 4.2.6 |
+| `credential-invalid` | `rejected` | A credential fails verification again. `detail` names the check that failed, as for the Core error ([5.5](#55-errors)). |
+| `category-unmapped` | `rejected` | A category the provider does not hold, with no replacement |
+| `subject-not-associated` | `rejected` | The entry names a subject identifier the Context Subject has not associated |
+| `out-of-scope` | `rejected` | In a delegate's import, an entry outside the delegation's scope, with the same reason whether or not its `id` is held ([17.4](#174-scope-and-grants-under-a-delegation)) |
+
+A failure that concerns one entry is that entry's outcome, never a Core error: the rest of the import proceeds. A Core error ([5.5](#55-errors)) is returned only where the request as a whole fails: it is not authorized, `export` is not an HCP export, `subjects` is missing from a non-dry-run import, or the import is larger than the provider accepts (below). A dry run reports every outcome, `subjects`, `notApplied` and `auditKept` as the import would, and changes nothing.
 
 Requirements:
 
 - Delegated import authorizes each entry and its supplied history before held-ID comparisons ([17.4](#174-scope-and-grants-under-a-delegation)): all incoming categories and all resulting categories after `categoryMap` must be in scope. If that ID is already held, every current category of the held entry must also be in scope before comparing content, policy, status or duplicate identity. Insufficient scope gives an opaque per-entry `rejected` outcome, never a revealing `skipped`/difference result; unrelated authorized entries can still import.
 - An implementation that imports v1 entries converts them as 4.3 requires.
-- An entry whose `id` is already held, with different content, MUST be rejected. It is never overwritten.
-- For an `id` already held, every supplied current or historical version MUST have a corresponding held version with the same `usePolicy`; otherwise the entry and its supplied history are rejected. Compare purpose arrays as sets, while keeping absent and empty rules distinct. A policy difference is not an exact duplicate: import MUST NOT skip it as one, merge it, or overwrite the held policy. Omitted historical versions do not alter held history. Import MUST NOT alter a held entry's lifecycle: a differing current status or retained deprecation state also rejects the incoming entry and its history. Presence of `record.deprecated: true` with visible `deprecated` is equivalent to that status alone ([4.2.4](#424-status)). Policy changes to an entry already held use the separately authorized operations in 5.2.9 and 5.4.4.
-- The HCP Provider MUST NOT reinstate as active any entry carrying `record.status: deleted`. It either preserves the status or omits the entry. The safeguard against deleted context resurfacing at another provider belongs on the reading side, not in what a person is permitted to see of their own data.
+- An entry whose `id` is already held, with different content, MUST be rejected. It is never overwritten, advanced to a later version, or merged with the held entry (below).
+- For an `id` already held, every supplied current or historical version MUST have a corresponding held version with the same `usePolicy`; otherwise the entry and its supplied history are rejected. Compare purpose arrays as sets, while keeping absent and empty rules distinct. A policy difference is not an exact duplicate: import MUST NOT skip it as one, merge it, or overwrite the held policy. Omitted historical versions do not alter held history, and supplied versions this instance does not hold are never added to it. Import MUST NOT alter a held entry's lifecycle: a differing current status or retained deprecation state also rejects the incoming entry and its history. Presence of `record.deprecated: true` with visible `deprecated` is equivalent to that status alone ([4.2.4](#424-status)). Policy changes to an entry already held use the separately authorized operations in 5.2.9 and 5.4.4.
+- The HCP Provider MUST NOT reinstate as active any entry carrying `record.status: deleted`. It either preserves the status or omits the entry (`skipped`, `deleted-not-carried`). Which is the provider's choice; the request has no option for it. The safeguard against deleted context resurfacing at another provider belongs on the reading side, not in what a person is permitted to see of their own data.
 - For entries that pass the existing credential checks, import MUST preserve exported non-active status and retained deprecation. Verification or conflict re-evaluation at import MUST NOT reset a deprecated, conflicted or deleted entry to active; current credential/validity checks may impose further restrictions or reject the import. Normal subsequent authorized lifecycle transitions remain available ([4.2.4](#424-status)).
-- The HCP Provider MUST preserve each entry's `assertion.declarationType` and `record.provenance`, including its confirmation records, as exported. Assurance values remain the exporting provider's record, which `recordedByProvider` shows. Nothing is upgraded ([3.11](#311-actor-invariants), invariant 15).
-- An entry whose content is a credential is verified again under the VC Evidence Profile, with its status ([14.6](#146-ingest), [14.7](#147-credential-status)). One that fails is rejected as credential invalid ([5.5](#55-errors)). A supporting credential is verified again and its `verification` recorded anew ([14.8](#148-supporting-credentials)).
+- The HCP Provider MUST preserve each entry's `assertion.declarationType` and `record.provenance`, including its confirmation records, as exported. Assurance values and confirmation records remain the exporting provider's record, which `recordedByProvider` shows. They give the entry no standing at this provider until it establishes standing itself ([4.7.1](#471-standing)). Nothing is upgraded ([3.11](#311-actor-invariants), invariant 15). The Management Client MAY offer the Context Subject, as part of the import, to confirm entries they choose; each is an ordinary confirmation ([3.8](#38-confirmation)), recorded by this provider.
+- An entry whose content is a credential is verified again under the VC Evidence Profile, with its status ([14.6](#146-ingest), [14.7](#147-credential-status)). One that fails is rejected (`credential-invalid`). A supporting credential is verified again and its `verification` recorded anew ([14.8](#148-supporting-credentials)).
 - The HCP Provider MUST NOT silently re-categorize an imported entry: because `classification.categories` governs which grants reach the entry ([4.2.1](#421-mutability)), assigning a different category on import changes what the Authorizing Principal's existing and future grants mean. An entry with a category the provider does not hold is rejected, unless `categoryMap` replaces each such category, or the category registry maps it to one the provider holds ([4.5](#45-category-vocabulary)). Each replacement is recorded as a `context.recategorized` event naming the prior and new categories, exactly as for any other change of categories ([4.2.1](#421-mutability)).
 - Imported relationships are preserved as recorded history, not freshly asserted by the importing Management Client. Their recorded initiators and times are preserved; 4.2.3's fresh-assertion rules do not apply. Historical links alone MUST NOT replay supersession, policy inheritance or conflict-quarantine effects. Required provider conflict detection ([15](#15-memory-manager-profile)) still evaluates the imported content independently and may assert a new conflict; it is not a replay of an incoming link. For delegated import, all effects required by that detection must pass the peer-scope checks in 17.4 before that entry commits, or the affected entry is opaquely rejected without those effects.
-- Standing rules in the export are applied as the Context Subject's own ([6.3](#63-standing-rules)). In a delegate's import, only the standing rules and directives the delegate could have set are applied, recorded as set by the delegate ([17.4](#174-scope-and-grants-under-a-delegation)). The result reports each one not applied in `notApplied`, with its kind, its identifier in the export, and the reason; a person's protections are never dropped without a report. Delegations in the export are not established; the Management Client shows them to the Context Subject as a record ([17.2](#172-delegations)).
-- The HCP Provider MUST append one `context.imported` event for each import other than a dry run, listing the entries and their outcomes ([8.1](#81-required-log-events)).
+- Standing rules in the export are applied as the Context Subject's own ([6.3](#63-standing-rules)). Where `categoryMap` replaces a category, a standing rule naming it is applied with the replacement in its place: a rule only withholds, so the mapped entries stay within its reach, and reaching context already held under the replacement only narrows. A directive naming a replaced category is not applied, because carrying it over could widen what it permits for context already held under the replacement ([6.4](#64-directives)). It is reported with the reason `category-mapped`, and the Context Subject may set it again. In a delegate's import, only the standing rules and directives the delegate could have set are applied, recorded as set by the delegate ([17.4](#174-scope-and-grants-under-a-delegation)); the rest are reported with the reason `out-of-scope`. The result reports each one not applied in `notApplied`, with its kind, its identifier in the export, and the reason; a person's protections are never dropped without a report. Delegations in the export are not established; the Management Client shows them to the Context Subject as a record ([17.2](#172-delegations)).
+- The HCP Provider MUST append one `context.imported` event for each import other than a dry run, listing the entries and their outcomes and the subject identifiers associated ([8.1](#81-required-log-events), [8.2](#82-log-entry-structure)). It also appends a `rule.set` or `directive.set` event for each standing rule and directive the import applies ([6.3](#63-standing-rules), [6.4](#64-directives)), so that the Context Subject's log shows them like any other.
+
+**Entries already held.** An entry's `id` names the same entry wherever it is held, but its version numbers are not proof of ancestry: two providers holding the same version can each revise it, and both produce the next number. Import therefore decides by comparing what it is given with what is held:
+
+| The incoming entry, against the held entry with the same `id` | Outcome |
+|------------------------------------------------------------------|------------------------------|
+| Every supplied version is identical to the held version of the same number | `skipped`, `duplicate` |
+| It is identical to an earlier held version: this instance holds a later one | `skipped`, `held-newer` |
+| Same version number, different content | `rejected`, `held-different` |
+| Higher version number, different content, even where its supplied history includes the held version | `rejected`, `held-different` |
+| Lower version number, different from the held version of that number | `rejected`, `held-different` |
+| Otherwise a duplicate, but its supplied history includes a version this instance does not hold | `rejected`, `history-not-held` |
+
+Identical means that the version-bound members (`content`, `assertion`, `evidence`) and `record.provenance` are the same. Two things that change without a new version are not compared, and the held values stand: classification ([4.2.1](#421-mutability)), and confirmation records ([3.8](#38-confirmation)), which are not added to the held version. Use policy is compared as the requirements above set out. Lifecycle is compared for a duplicate; for `held-newer`, the incoming entry is compared with the held version of its number, and the held entry's later lifecycle is not.
+
+For `held-different`, `heldVersion` and `incomingVersion` give both version numbers, and the Management Client SHOULD show the Context Subject both values, with the provider that recorded each. Where the Context Subject wants the incoming value, the Management Client MAY offer to write it as a revision of the held entry at their direction ([5.2.4](#524-revise)), as 3.8 describes for an edit: the new version is the Context Subject's own statement. The incoming version and its provenance are not carried.
+
+**Subjects.** The subject identifiers in an export may differ from the one this instance uses for the Context Subject. Providers choose their own ([4.2](#42-entry)), and an export may carry identifiers from an earlier import as well. Before a non-dry-run import, the Management Client shows the Context Subject every identifier the dry run reported in `subjects`, all together, and the Context Subject associates with themselves those that identify them. The request names them in `subjects`; this instance's own identifier needs no association.
+
+- How strongly the provider checks the association before accepting it is its own policy. Whatever it checks, the association records what the Context Subject said: it authenticates no source, confirms no assertion, and upgrades no assurance ([3.11](#311-actor-invariants), invariant 15).
+- An entry naming an identifier that is neither associated nor this instance's own is rejected (`subject-not-associated`).
+- `subject.id` is kept as exported and is never rewritten to this instance's identifier ([4.2.1](#421-mutability)). Where the VC Evidence Profile applies, the same-person check between a credential's subject and the entry's subject still applies ([14.2](#142-credential-and-signature-boundary)).
+
+**The exporting provider's audit log.** Events in the export's `audit` member are the exporting provider's record. They are never appended to this provider's log, or shown as events it performed.
+
+- The provider MAY keep them apart, as the exporting provider's record: the Context Subject can read them ([8.3](#83-access-to-the-audit-log)), and a later export includes them as such. An event already kept, with the same `eventId` from the same exporting provider, is not kept twice.
+- Whether it kept them is given in `auditKept`.
+- They establish no current authority: a historical grant or delegation event grants nothing ([6.1](#61-grant-model), [17](#17-delegated-authorization-profile)).
+
+**Size.** A provider MAY refuse an import, or an export, larger than the size it declares in discovery (`max_document_bytes`, [19.3](#193-members)), with invalid request ([5.5](#55-errors)), the limit stated in the detail.
 
 ### 5.4.4 Principal Policy Access
 
@@ -2045,7 +2108,7 @@ Requirements:
 - A standing rule applies to existing grants from the moment it is set, through the status check made on every request ([6.2.2](#622-revocation-propagation)). A request it covers fails with not authorized ([5.5](#55-errors)). Standing rules apply together: where the rules in force together cover every category a grant reaches, though no one of them does, the HCP Provider revokes the grant, and 6.2.2–6.2.4 apply. A grant that the rules deny only in part stays active, and the denied categories are withheld.
 - Removing a standing rule that does not exist, or has already been removed, fails with not authorized ([5.5](#55-errors)), as for a rule the caller may not remove. The response does not say which.
 - A delegate cannot authorize a grant a standing rule denies ([17.4](#174-scope-and-grants-under-a-delegation)). Under the Delegated Authorization Profile, a delegate MAY also set standing rules, within the categories of the delegation's scope, through a Management Client acting for them. The Context Subject can remove any standing rule; a delegate can remove only the rules they set. Each rule records who set it, in `setBy`.
-- Standing rules are part of the Context Subject's export ([5.4.1](#541-export)). An import ([5.4.3](#543-import)) brings them with it, because they only restrict access.
+- Standing rules are part of the Context Subject's export ([5.4.1](#541-export)). An import ([5.4.3](#543-import)) brings them with it, because they only restrict access. Where the import replaces a category, the rule names the replacement.
 
 A standing rule controls which clients receive context. What a client may do with context it has received, or on the person's behalf, is a directive ([6.4](#64-directives)).
 
@@ -2084,7 +2147,7 @@ Requirements:
 - **Clients that claim to follow directives.** An HCP Client that claims `https://hcp.example/spec/clients/directives/2.0` ([1.7](#17-conformance-identifiers), [18.1](#181-claims)) MUST follow every directive delivered to it, the most recent it has received, for as long as it holds context disclosed under the grant. A directive whose `action` it does not recognize it MUST NOT treat as a permission. Under the MCP Binding the claim binds the host, which holds the grant ([10.5](#105-who-holds-the-grant)): it MUST apply directives itself. Passing a directive to a model is not following it.
 - **The claim.** A client declares the claim at registration, and the grant records it in `client.claims` ([6.1.5](#615-grant-representation)). Before approving a grant, the Authorizing Principal is told whether the client has made it ([6.1.6](#616-authorization-is-distinct-from-authentication)). A standing rule can deny every client that has not ([6.3](#63-standing-rules)).
 - **What the provider can and cannot see.** The HCP Provider cannot observe what a client does with a directive. A claim is a declaration, as a purpose is ([6.1.5.2](#6152-purposes)), and the audit log records which directives each result carried ([8.2](#82-log-entry-structure)). Third-party attestation of client claims is later work ([P1.4](path-to-v2-final.md#p14-later)).
-- Directives are part of the Context Subject's export ([5.4.1](#541-export)). An import ([5.4.3](#543-import)) brings them with it.
+- Directives are part of the Context Subject's export ([5.4.1](#541-export)). An import ([5.4.3](#543-import)) brings them with it, except a directive naming a category the import replaces, which is reported and not applied.
 # 7. Disclosure and Minimization
 
 Data minimization is enforced at query time, not at grant time. An authorized category is the outer bound of what may be returned, not a description of what should be.
@@ -2319,7 +2382,7 @@ For `conflict.detected`, `conflict.proposed`, and `conflict.resolved`, `entryId`
 | `context.hardDeleted` | `redacted`: the `eventId` of each event redacted by the hard deletion, where any was ([5.4.2](#542-hard-deletion)) |
 | `context.confirmed` | `disposition`, `version` |
 | `context.exported` | `options` ([5.4.1](#541-export)) |
-| `context.imported` | `outcomes`: each entry's `id` and outcome ([5.4.3](#543-import)) |
+| `context.imported` | `outcomes`: each entry's `id`, outcome and reason ([5.4.3](#543-import)); `subjects`, the identifiers the Context Subject associated; `auditKept`, where the export carried an audit log |
 | `context.shared` | `recipient` (`domain`, `name`, `identifiedBy`, and `statement` where reported), `entries` (each `id`), `purpose`, `sharedAt` as the client reported it, `permitted` ([5.2.8](#528-report-onward-sharing)). The event's `timestamp` is when the provider received the report. |
 | `context.expired` | `version`; `validUntil`, the validity that passed ([8.1](#81-required-log-events)) |
 | `context.credentialStatus` | `evidence` (the item's index), `role`, `status` (`revoked`, `suspended`, or `valid`), and `entryStatus`, the entry's status after the change |
@@ -2781,20 +2844,107 @@ Both operations return HTTP 200 with the principal rule view in 5.4.4. Null remo
 
 ### 9.4.11 Import
 
-`POST /v2/import`. The request body carries the fields in 5.4.3:
+`POST /v2/import`. The request body carries the fields in 5.4.3. In this example the Context Subject brings the entry shown in 11.4 from `provider.example` to `provider-b.example`, which names them differently. A dry run first reports the subject identifiers in the export, so that the Context Subject can associate them before the import itself:
 
 **Request: Management Client → HCP Provider (HTTP)**
 
     POST /v2/import HTTP/1.1
     HCP-Version: 2.0-draft-4
-    Host: provider.example
+    Host: provider-b.example
     Authorization: Bearer eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ…
     Content-Type: application/json
 
     {
-      "export": { },
-      "dryRun": true,
-      "categoryMap": { "https://categories.example/fitness": "general_preferences" }
+      "export": {
+        "@context": [
+          "https://hcp.example/contexts/v2"
+        ],
+        "type": "ContextExport",
+        "schema": "https://hcp.example/spec/export/2.0",
+        "subject": {
+          "id": "did:example:subject-a3f9"
+        },
+        "exportedBy": "https://provider.example",
+        "exportedAt": "2026-12-01T09:00:00Z",
+        "options": {
+          "excludeDeleted": false,
+          "includeVersions": false,
+          "includeAudit": false
+        },
+        "entries": [
+          {
+            "@context": [
+              "https://hcp.example/contexts/v2"
+            ],
+            "schema": "https://hcp.example/spec/entry/2.0-draft-4",
+            "id": "urn:uuid:7f3a1b2c-4d5e-6f7a-8b9c-0d1e2f3a4b5c",
+            "type": [
+              "ContextEntry"
+            ],
+            "subject": {
+              "id": "did:example:subject-a3f9",
+              "relationship": null
+            },
+            "content": {
+              "profile": "https://hcp.example/spec/profiles/general-context/2.0",
+              "value": "I require high arch support in footwear due to a diagnosed condition.",
+              "language": "en"
+            },
+            "assertion": {
+              "declarationType": "person-declared",
+              "confidence": null,
+              "validUntil": null
+            },
+            "classification": {
+              "categories": [
+                "health_context"
+              ],
+              "dimension": "footwear_support"
+            },
+            "evidence": [],
+            "usePolicy": {
+              "rules": {}
+            },
+            "record": {
+              "status": "active",
+              "version": 1,
+              "provenance": {
+                "assertedBy": {
+                  "id": "did:example:subject-a3f9",
+                  "assurance": "unverified"
+                },
+                "assertedAt": "2026-06-15T10:30:00Z",
+                "source": "conversation-id:abc123",
+                "submittedByClient": {
+                  "id": "https://assistant.example/clients/hcp",
+                  "name": "Example Assistant",
+                  "operator": {
+                    "id": "https://assistant.example",
+                    "name": "Example Assistant Co."
+                  }
+                },
+                "authorizedUnder": "urn:uuid:5b1d9e3a-2c47-4f80-9a61-0e8c7d2b4f13",
+                "recordedByProvider": "https://provider.example",
+                "recordedAt": "2026-06-15T10:30:02Z",
+                "confirmations": [
+                  {
+                    "disposition": "confirmed",
+                    "confirmedBy": {
+                      "id": "did:example:subject-a3f9"
+                    },
+                    "confirmedAt": "2026-06-16T08:12:40Z"
+                  }
+                ]
+              },
+              "relationships": []
+            }
+          }
+        ],
+        "rules": [],
+        "directives": [],
+        "delegations": []
+      },
+      "dryRun": true
     }
 
 Response (200): one outcome per entry, or, only for a successfully committed non-dry-run import, the completion-only result ([5.6](#56-completion-and-response-disclosure)). A dry run never returns completion-only success. The request context distinguishes these cases even where the published result schema admits both shapes.
@@ -2807,11 +2957,18 @@ Response (200): one outcome per entry, or, only for a successfully committed non
 
     {
       "outcomes": [
-        { "id": "urn:uuid:0b6f3a2e-9d4c-4e18-a7b5-c2d1e0f9a8b7", "outcome": "converted" },
-        { "id": "urn:uuid:5c8e1d7a-4f2b-4c90-b3a6-e9d8c7b6a5f4", "outcome": "rejected", "reason": "id held with different content" }
+        {
+          "id": "urn:uuid:7f3a1b2c-4d5e-6f7a-8b9c-0d1e2f3a4b5c",
+          "outcome": "imported"
+        }
+      ],
+      "subjects": [
+        "did:example:subject-a3f9"
       ],
       "dryRun": true
     }
+
+The import itself repeats the request with `dryRun` false and `"subjects": ["did:example:subject-a3f9"]`. The entry keeps its `subject.id` and its provenance as exported. Its confirmation, recorded by `provider.example`, gives it no standing at `provider-b.example` until the Context Subject confirms it there ([4.7.1](#471-standing)).
 
 ### 9.4.12 Disclosure Summary
 
@@ -4353,6 +4510,7 @@ The example is an Agent Interop implementation that also claims VC Evidence and 
 | `audit_integrity` | Required | The integrity level of the Context Subject's audit log: `append-only`, `hash-chained`, `signed-checkpoints`, or `anchored` ([8.7](#87-integrity)) |
 | `storage_encryption` | Required | How entry content is stored: `server`, readable by the provider, or `e2e`, encrypted under keys the provider does not hold ([4.8](#48-encrypted-storage)) |
 | `pagination` | Required where the HTTP Binding is exposed | Pagination of the audit log ([9.5](#95-pagination)) |
+| `max_document_bytes` | Optional | The largest export or import document, in bytes, the provider produces or accepts ([5.4.1](#541-export), [5.4.3](#543-import)). Absent means no declared limit. |
 | `problem_type_base` | Required where the HTTP Binding is exposed | The base of the problem types ([9.7](#97-errors)) |
 | `rate_limits` | Recommended | The rate limit policy ([9.8](#98-rate-limiting)) |
 | `vc_securing` | Required under the VC Evidence Profile; omitted otherwise | The securing mechanisms issued and verified ([14.5](#145-securing-credentials)): `eddsa-rdfc-2022`, `ecdsa-sd-2023`, `vc-jose-cose`. `verifies` always includes `eddsa-rdfc-2022`. |

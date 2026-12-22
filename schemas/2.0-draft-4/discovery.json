@@ -266,6 +266,10 @@
         "server",
         "e2e"
       ]
+    },
+    "max_document_bytes": {
+      "type": "integer",
+      "minimum": 1
     }
   },
   "required": [
