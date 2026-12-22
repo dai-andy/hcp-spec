@@ -16,9 +16,40 @@
       "additionalProperties": {
         "$ref": "../common.json#/$defs/category"
       }
+    },
+    "subjects": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "The subject identifiers the Context Subject associated with themselves (5.4.3). Required for a non-dry-run import."
     }
   },
   "required": [
     "export"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "dryRun": {
+              "const": true
+            }
+          },
+          "required": [
+            "dryRun"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "subjects"
+        ]
+      }
+    }
   ]
 }

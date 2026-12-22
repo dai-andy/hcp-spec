@@ -24,7 +24,33 @@
                 ]
               },
               "reason": {
+                "enum": [
+                  "duplicate",
+                  "held-newer",
+                  "deleted-not-carried",
+                  "held-different",
+                  "history-not-held",
+                  "policy-different",
+                  "status-different",
+                  "schema-not-accepted",
+                  "restriction-not-supported",
+                  "invalid-entry",
+                  "credential-invalid",
+                  "category-unmapped",
+                  "subject-not-associated",
+                  "out-of-scope"
+                ]
+              },
+              "detail": {
                 "type": "string"
+              },
+              "heldVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "incomingVersion": {
+                "type": "integer",
+                "minimum": 1
               }
             },
             "required": [
@@ -36,14 +62,82 @@
                 "if": {
                   "properties": {
                     "outcome": {
-                      "const": "rejected"
+                      "const": "skipped"
                     }
-                  }
+                  },
+                  "required": [
+                    "outcome"
+                  ]
                 },
                 "then": {
                   "required": [
                     "reason"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "enum": [
+                        "duplicate",
+                        "held-newer",
+                        "deleted-not-carried"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "outcome": {
+                      "const": "rejected"
+                    }
+                  },
+                  "required": [
+                    "outcome"
                   ]
+                },
+                "then": {
+                  "required": [
+                    "reason"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "enum": [
+                        "held-different",
+                        "history-not-held",
+                        "policy-different",
+                        "status-different",
+                        "schema-not-accepted",
+                        "restriction-not-supported",
+                        "invalid-entry",
+                        "credential-invalid",
+                        "category-unmapped",
+                        "subject-not-associated",
+                        "out-of-scope"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "outcome": {
+                      "enum": [
+                        "imported",
+                        "converted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "outcome"
+                  ]
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "reason"
+                    ]
+                  }
                 }
               }
             ]
@@ -64,7 +158,10 @@
                 "type": "string"
               },
               "reason": {
-                "type": "string"
+                "enum": [
+                  "out-of-scope",
+                  "category-mapped"
+                ]
               }
             },
             "required": [
@@ -72,9 +169,20 @@
               "reason"
             ]
           },
-          "description": "A delegate's import: each standing rule or directive in the export that was not applied (5.4.3, 17.4)."
+          "description": "Each standing rule or directive in the export that was not applied (5.4.3, 17.4)."
         },
         "dryRun": {
+          "type": "boolean"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "auditKept": {
           "type": "boolean"
         }
       },

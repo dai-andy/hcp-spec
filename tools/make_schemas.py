@@ -609,6 +609,36 @@ if D4:
     ex_opts['required'] = ['excludeDeleted', 'includeVersions', 'includeAudit']
     schemas['export']['required'].append('options')
 
+# Draft 4 batch 3: import and export (#19, #21, #24, #26, #63).
+if D4:
+    IMPORT_REASONS = {
+        'skipped': ['duplicate', 'held-newer', 'deleted-not-carried'],
+        'rejected': ['held-different', 'history-not-held', 'policy-different', 'status-different', 'schema-not-accepted',
+                     'restriction-not-supported', 'invalid-entry', 'credential-invalid', 'category-unmapped',
+                     'subject-not-associated', 'out-of-scope']}
+    version_number = {'type': 'integer', 'minimum': 1}
+    req = schemas['operations/import-request']
+    req['properties']['subjects'] = arr({'type': 'string', 'minLength': 1}, minItems=1, uniqueItems=True,
+        description='The subject identifiers the Context Subject associated with themselves (5.4.3). Required for a non-dry-run import.')
+    req.setdefault('allOf', []).append({'if': {'not': {'properties': {'dryRun': {'const': True}}, 'required': ['dryRun']}},
+                                        'then': {'required': ['subjects']}})
+    result = schemas['operations/import-result']['anyOf'][0]
+    outcome = result['properties']['outcomes']['items']
+    outcome['properties'].update({
+        'reason': {'enum': IMPORT_REASONS['skipped'] + IMPORT_REASONS['rejected']},
+        'detail': {'type': 'string'}, 'heldVersion': version_number, 'incomingVersion': version_number})
+    outcome['allOf'] = [{'if': {'properties': {'outcome': {'const': kind}}, 'required': ['outcome']},
+                         'then': {'required': ['reason'], 'properties': {'reason': {'enum': reasons}}}}
+                        for kind, reasons in IMPORT_REASONS.items()] + [
+                        {'if': {'properties': {'outcome': {'enum': ['imported', 'converted']}}, 'required': ['outcome']},
+                         'then': {'not': {'required': ['reason']}}}]
+    not_applied = result['properties']['notApplied']
+    not_applied['items']['properties']['reason'] = {'enum': ['out-of-scope', 'category-mapped']}
+    not_applied['description'] = 'Each standing rule or directive in the export that was not applied (5.4.3, 17.4).'
+    result['properties']['subjects'] = arr({'type': 'string', 'minLength': 1}, uniqueItems=True)
+    result['properties']['auditKept'] = {'type': 'boolean'}
+    schemas['discovery']['properties']['max_document_bytes'] = {'type': 'integer', 'minimum': 1}
+
 for name, s in schemas.items():
     p = os.path.join(OUT, name + '.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
     json.dump(s, open(p, 'w'), indent=2, ensure_ascii=False); open(p, 'a').write('\n')
